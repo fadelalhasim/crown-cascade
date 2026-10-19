@@ -915,3 +915,35 @@ small {
 #board {
   position: relative;
 }
+
+.debug-sliders {
+  flex-direction: column;
+  gap: 2px !important;
+}
+.debug-slider {
+  display: grid;
+  grid-template-columns: 1fr 110px 42px;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+.debug-slider input {
+  width: 100%;
+}
+.debug-slider b {
+  font-weight: normal;
+  color: #9f9;
+  text-align: right;
+}
+.debug-row button.on {
+  background: #1f7a2a;
+}
+.debug-json {
+  width: 100%;
+  margin-top: 4px;
+  background: #111;
+  color: #9f9;
+  font: 11px ui-monospace, monospace;
+  border: 1px solid #444;
+  border-radius: 6px;
+}

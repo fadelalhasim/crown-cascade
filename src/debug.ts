@@ -1,5 +1,6 @@
 import type { LevelDef, Special } from './board';
-import { settings } from './feel/settings';
+import { settings, type MotionPreset } from './feel/settings';
+import { TUNABLES, VOLUMES, applyPreset, exportTuning, getPath, importTuning, resetDefaults, setPath } from './feel/tuning';
 import type { Game } from './game';
 import type { Renderer } from './render';
 import type { Sfx } from './audio';
@@ -183,6 +184,107 @@ export function initDebug(d: DebugDeps): void {
       d.renderer.resize();
     });
   }
+
+  // ---------------------------------------------------------------- live tuning
+  const tune = section('Live tuning');
+  tune.classList.add('debug-sliders');
+  const refreshers: (() => void)[] = [];
+  const slider = (label: string, min: number, max: number, step: number, get: () => number, set: (v: number) => void) => {
+    const row = document.createElement('label');
+    row.className = 'debug-slider';
+    const name = document.createElement('span');
+    name.textContent = label;
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.min = String(min);
+    input.max = String(max);
+    input.step = String(step);
+    const val = document.createElement('b');
+    const show = () => {
+      input.value = String(get());
+      val.textContent = (+get().toFixed(3)).toString();
+    };
+    input.oninput = () => {
+      set(Number(input.value));
+      val.textContent = (+Number(input.value).toFixed(3)).toString();
+    };
+    show();
+    refreshers.push(show);
+    row.append(name, input, val);
+    tune.append(row);
+  };
+  for (const t of TUNABLES) slider(t.label, t.min, t.max, t.step, () => getPath(t.path), (v) => setPath(t.path, v));
+  for (const v of VOLUMES) {
+    slider(v.label, 0, 1, 0.05, () => settings[v.key], (x) => {
+      settings[v.key] = x;
+      settings.save();
+    });
+  }
+  const refreshAll = () => refreshers.forEach((f) => f());
+
+  const presets = section('Motion presets');
+  const presetButtons: HTMLButtonElement[] = [];
+  const paintPresets = () => presetButtons.forEach((b) => b.classList.toggle('on', b.dataset.p === settings.preset));
+  for (const p of ['snappy', 'balanced', 'bouncy'] as MotionPreset[]) {
+    const b = button(presets, p[0].toUpperCase() + p.slice(1), () => {
+      applyPreset(p);
+      refreshAll();
+      paintPresets();
+    });
+    b.dataset.p = p;
+    presetButtons.push(b);
+  }
+  paintPresets();
+
+  const io = section('Export / import');
+  const box = document.createElement('textarea');
+  box.className = 'debug-json';
+  box.rows = 4;
+  box.placeholder = 'JSON';
+  button(io, 'Copy current', () => {
+    box.value = exportTuning();
+    void navigator.clipboard?.writeText(box.value).catch(() => {});
+  });
+  button(io, 'Load pasted', () => {
+    try {
+      const n = importTuning(box.value);
+      box.value = `loaded ${n} values`;
+      refreshAll();
+    } catch (e) {
+      box.value = 'invalid JSON: ' + (e as Error).message;
+    }
+  });
+  button(io, 'Reset to defaults', () => {
+    resetDefaults();
+    settings.preset = 'balanced';
+    settings.save();
+    refreshAll();
+    paintPresets();
+  });
+  io.append(box);
+
+  // ---------------------------------------------------------------- A/B
+  const ab = section('A/B compare (Phase A vs Phase B)');
+  const abButton = (key: 'motion' | 'audio') => {
+    const b = button(ab, '', () => {
+      settings[key] = settings[key] === 'A' ? 'B' : 'A';
+      settings.save();
+      paint();
+    });
+    const paint = () => (b.textContent = `${key}: Phase ${settings[key]}`);
+    paint();
+  };
+  abButton('motion');
+  abButton('audio');
+
+  // ---------------------------------------------------------------- sound board
+  const sounds = section('Sound board');
+  for (const [name, play] of d.sfx.catalog()) button(sounds, name, () => (d.sfx.unlock(), play()));
+  const casc = section('Cascade escalation');
+  for (let n = 1; n <= 8; n++) button(casc, `×${n}`, () => (d.sfx.unlock(), d.sfx.cascadeDemo(n)));
+  const music = section('Music');
+  for (const t of ['home', 'map', 'play'] as const) button(music, t, () => (d.sfx.unlock(), d.sfx.music(t)));
+  button(music, 'stop', () => d.sfx.music(null));
 
   // ---------------------------------------------------------------- stress test
   const st = section('Stress test');

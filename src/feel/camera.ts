@@ -34,13 +34,13 @@ export class Camera {
   /** Adds shake trauma (0-1); reduced motion disables it. */
   shake(amount: number): void {
     if (settings.reducedMotion || !settings.feature.shake) return;
-    this.trauma = Math.min(1, this.trauma + amount);
+    this.trauma = Math.min(1, this.trauma + amount * FEEL.scale.shake);
   }
 
   /** A quick zoom-in (e.g. 0.03 = 3%) that eases back. */
   punch(amount: number): void {
     if (settings.reducedMotion) return;
-    this.zoom = Math.max(this.zoom, amount);
+    this.zoom = Math.max(this.zoom, amount * FEEL.scale.punch);
   }
 
   /** Pushes the camera a little in a direction (cells) that springs back. */

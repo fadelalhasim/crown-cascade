@@ -7,6 +7,18 @@
 export type Quality = 'high' | 'medium' | 'low';
 
 export const FEEL = {
+  /** Global multipliers (the live tuning panel's "strength" sliders). */
+  scale: {
+    /** Particle counts (on top of the quality tier). */
+    particles: 1,
+    /** Camera shake trauma. */
+    shake: 1,
+    /** Combo hit-stop length. */
+    hitStop: 1,
+    /** Punch zoom amount. */
+    punch: 1,
+  },
+
   time: {
     /** Longest frame step; longer gaps (tab switches) are clamped. */
     maxDt: 1 / 20,
@@ -36,6 +48,23 @@ export const FEEL = {
     returnSpeed: 9,
   },
 
+  /**
+   * Damped springs (stiffness k, damping c, mass 1). Lower damping = more
+   * wobble; higher stiffness = faster. Critical damping is 2·√k.
+   */
+  spring: {
+    /** Tiles settling after a swap or landing: 1-2 soft wobbles. */
+    settle: { stiffness: 600, damping: 22 },
+    /** Neighbors' sympathetic jiggle when a tile lands next to them. */
+    jiggle: { stiffness: 700, damping: 16 },
+    /** The dragged tile following the finger. */
+    drag: { stiffness: 1100, damping: 48 },
+    /** Board ripples from blasts (push out, swing back). */
+    ripple: { stiffness: 320, damping: 13 },
+    /** HUD and UI bounces. */
+    ui: { stiffness: 520, damping: 16 },
+  },
+
   touch: {
     /** Press scale and its duration (ease-out-back). */
     pressScale: 1.12,
@@ -49,8 +78,14 @@ export const FEEL = {
   },
 
   swap: {
+    /** Both tiles compress toward each other before moving (anticipation). */
+    anticipation: 0.04,
+    /** How much they compress during anticipation (fraction). */
+    anticipationSquash: 0.08,
     /** Valid swap duration (ease-in-out-cubic). */
     time: 0.17,
+    /** Stretch along the path at full speed (scaleX × scaleY stays 1). */
+    stretch: 0.1,
     /** Arc height while the tiles pass each other (cells). */
     arc: 0.12,
     /** Scale of the leading / trailing tile at the middle of the swap. */
@@ -83,9 +118,8 @@ export const FEEL = {
   },
 
   land: {
-    /** Squash on landing (x, y) and the time to spring back. */
-    squashX: 1.15,
-    squashY: 0.85,
+    /** Squash on landing (width grows by this, height shrinks to keep volume). */
+    squash: 0.15,
     time: 0.12,
     /** Minimum fall distance (cells) that squashes and ticks. */
     minFall: 0.6,

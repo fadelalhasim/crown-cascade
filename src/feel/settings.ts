@@ -6,6 +6,9 @@ import { FEEL, type Quality } from './feelConfig';
  */
 
 export type QualityChoice = Quality | 'auto';
+export type MotionPreset = 'snappy' | 'balanced' | 'bouncy';
+/** 'A' = Phase A behavior, 'B' = Phase B (for side-by-side comparison in the debug menu). */
+export type Phase = 'A' | 'B';
 
 interface Stored {
   quality: QualityChoice;
@@ -13,6 +16,9 @@ interface Stored {
   vibration: boolean;
   music: number;
   sfx: number;
+  preset: MotionPreset;
+  motion: Phase;
+  audio: Phase;
 }
 
 const KEY = 'crown-cascade-settings-v1';
@@ -42,6 +48,11 @@ class Settings {
   vibration = true;
   music = 0.7;
   sfx = 1;
+  /** Motion preset (applied by feel/tuning.ts). */
+  preset: MotionPreset = 'balanced';
+  /** A/B comparison switches. */
+  motion: Phase = 'B';
+  audio: Phase = 'B';
   /** Debug toggles to compare with and without each feel feature. */
   feature = { shake: true, hitStop: true, particles: true };
   /** Tier picked by auto-detection. */
@@ -66,7 +77,7 @@ class Settings {
   /** Scales particle counts for the tier; 0 when particles are switched off. */
   particleScale(): number {
     if (!this.feature.particles) return 0;
-    const s = FEEL.particles.countScale[this.tier];
+    const s = FEEL.particles.countScale[this.tier] * FEEL.scale.particles;
     return this.reducedMotion ? s * 0.5 : s;
   }
 
@@ -80,13 +91,25 @@ class Settings {
       if (typeof s.vibration === 'boolean') this.vibration = s.vibration;
       if (typeof s.music === 'number' && s.music >= 0 && s.music <= 1) this.music = s.music;
       if (typeof s.sfx === 'number' && s.sfx >= 0 && s.sfx <= 1) this.sfx = s.sfx;
+      if (s.preset === 'snappy' || s.preset === 'balanced' || s.preset === 'bouncy') this.preset = s.preset;
+      if (s.motion === 'A' || s.motion === 'B') this.motion = s.motion;
+      if (s.audio === 'A' || s.audio === 'B') this.audio = s.audio;
     } catch {
       /* unreadable settings: keep the defaults */
     }
   }
 
   save(): void {
-    const s: Stored = { quality: this.quality, reduceMotion: this.reduceMotion, vibration: this.vibration, music: this.music, sfx: this.sfx };
+    const s: Stored = {
+      quality: this.quality,
+      reduceMotion: this.reduceMotion,
+      vibration: this.vibration,
+      music: this.music,
+      sfx: this.sfx,
+      preset: this.preset,
+      motion: this.motion,
+      audio: this.audio,
+    };
     try {
       localStorage.setItem(KEY, JSON.stringify(s));
     } catch {

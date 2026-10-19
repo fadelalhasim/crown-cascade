@@ -855,8 +855,8 @@ export class Renderer {
         this.landed(v);
         if (dist >= FEEL.land.minFall) {
           const L = FEEL.land;
-          v.sx = L.squashX;
-          v.sy = L.squashY;
+          v.sx = 1 + L.squash;
+          v.sy = 1 / (1 + L.squash);
           this.tweens.to(v, 'sx', 1, L.time, { ease: ease.backOut });
           this.tweens.to(v, 'sy', 1, L.time, { ease: ease.backOut });
           if (this.landTicks < L.maxTicksPerFrame) {
@@ -1258,7 +1258,7 @@ export class Renderer {
   private comboImpact(tier: keyof typeof FEEL.combos, delay: number, a: Act): void {
     const T = FEEL.combos[tier];
     this.tweens.delayCall(Math.max(0, delay), () => {
-      if (settings.feature.hitStop) this.clock.hitStop(settings.reducedMotion ? T.hitStop * 0.5 : T.hitStop);
+      if (settings.feature.hitStop) this.clock.hitStop((settings.reducedMotion ? T.hitStop * 0.5 : T.hitStop) * FEEL.scale.hitStop);
       this.camera.shake(T.trauma);
       this.camera.punch(T.punch);
       this.flash = Math.max(this.flash, T.flash);

@@ -9,6 +9,7 @@ import { fillLives, formatCountdown, lives, loseLife, nextLifeIn } from './lives
 import { Renderer, drawBox, drawCarpet, drawChest, drawGrass, drawIce, drawTile } from './render';
 import { load, starsAvailable, store } from './save';
 import { settings } from './feel/settings';
+import { applyPreset } from './feel/tuning';
 import { FEEL } from './feel/feelConfig';
 import { Overlay } from './feel/overlay';
 import { frameStats, initDebug } from './debug';
@@ -28,6 +29,7 @@ let goalsInFlight: number[] = [];
 let rolledScore = 0;
 let lastMoves = -1;
 settings.load();
+applyPreset(settings.preset, false);
 // Interface feel values live in feelConfig too; CSS reads them as custom properties.
 for (const [k, v] of Object.entries({ '--press-scale': FEEL.ui.pressScale, '--popup-in': `${FEEL.ui.popupIn}s`, '--popup-out': `${FEEL.ui.popupOut}s` })) {
   document.documentElement.style.setProperty(k, String(v));

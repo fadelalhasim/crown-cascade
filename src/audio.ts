@@ -484,6 +484,52 @@ export class Sfx {
     settings.vibrate(ms);
   }
 
+  /** Every sound effect by name, for the debug sound board. */
+  catalog(): [string, () => void][] {
+    return [
+      ['touch', () => this.touch()],
+      ['swap', () => this.swap()],
+      ['invalid', () => this.invalid()],
+      ['match ×1', () => this.match(0, 3)],
+      ['match (4+)', () => this.match(1, 4)],
+      ['land', () => this.land(0.7)],
+      ['create special', () => this.create()],
+      ['rocket', () => this.rocket()],
+      ['bomb', () => this.bomb()],
+      ['propeller', () => this.propeller()],
+      ['light ball', () => this.light()],
+      ['beam', () => this.beam(4, 12)],
+      ['combo small', () => this.combo('small')],
+      ['combo medium', () => this.combo('medium')],
+      ['combo big', () => this.combo('big')],
+      ['combo huge', () => this.combo('huge')],
+      ['convert', () => this.convert()],
+      ['crate', () => this.crack()],
+      ['ice', () => this.ice()],
+      ['grass', () => this.grass()],
+      ['carpet', () => this.carpet()],
+      ['coin', () => this.coin()],
+      ['egg collect', () => this.collect()],
+      ['goal tick', () => this.goalTick()],
+      ['goal done', () => this.goalDone()],
+      ['star 1', () => this.star(0)],
+      ['star 2', () => this.star(1)],
+      ['star 3', () => this.star(2)],
+      ['firework', () => this.firework()],
+      ['win', () => this.win()],
+      ['lose', () => this.lose()],
+      ['click', () => this.click()],
+      ['popup open', () => this.popup(true)],
+      ['popup close', () => this.popup(false)],
+      ['build', () => this.build()],
+    ];
+  }
+
+  /** Plays a cascade of [n] chain steps, the way a long chain sounds in play. */
+  cascadeDemo(n: number): void {
+    for (let i = 0; i < n; i++) setTimeout(() => this.match(i, 3), i * 380);
+  }
+
   // ------------------------------------------------------------ music
 
   /** Lowers the music for a moment (big combos, win). */
