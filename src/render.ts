@@ -964,7 +964,7 @@ export class Renderer {
         this.jolt[b.r][b.c] = 1;
         if (chest) this.emit.sparkles(b.c + 0.5, b.r + 0.5, '#ffe27a', 3);
         else this.emit.splinters(b.c + 0.5, b.r + 0.5, b.hp === 0);
-        this.sfx?.crack();
+        this.sfx?.crack(0, b.hp === 0);
         if (b.hp === 0) this.camera.shake(0.06);
       });
     }
@@ -973,7 +973,7 @@ export class Renderer {
         this.addFloat(k.c + 0.5, k.r + 0.2, '+' + CHEST_COINS + ' 🪙', '#ffd23f', 0.62, 0);
         this.ob.chest[k.r][k.c] = false;
         this.emit.coins(k.c + 0.5, k.r + 0.5);
-        for (let i = 0; i < 4; i++) this.sfx?.coin(i * 0.07);
+        this.sfx?.chestOpen();
         this.emit.splinters(k.c + 0.5, k.r + 0.5, true);
         this.camera.shake(0.15);
       });
@@ -991,7 +991,7 @@ export class Renderer {
         this.ob.ice[i.r][i.c] = i.left;
         this.jolt[i.r][i.c] = 1;
         this.emit.ice(i.c + 0.5, i.r + 0.5, i.left === 0);
-        this.sfx?.ice();
+        this.sfx?.ice(0, i.left === 0);
       });
     }
     for (const k of ev.carpet) {
@@ -1015,7 +1015,7 @@ export class Renderer {
         this.emit.flash(x, y, 1.2, '#ffffff', M.flashTime, 0.95);
         this.emit.ring(x, y, 1.1, '#fff4c0', 0.32, 0.9);
         this.emit.sparkles(x, y, '#fff4c0', M.burst, 3.5);
-        this.sfx?.create();
+        this.sfx?.create(cr.tile.special);
       });
       last = Math.max(last, M.pullTime + M.appearTime * 0.6);
     }
@@ -1152,7 +1152,7 @@ export class Renderer {
           this.jiggleNeighbors(v, Math.min(1, dist / 4));
           if (this.landTicks < L.maxTicksPerFrame) {
             this.landTicks++;
-            this.sfx?.land(Math.min(1, dist / 5));
+            this.sfx?.land(Math.min(1, dist / 5), this.panOf(v.tx));
           }
         }
       }
@@ -1744,6 +1744,7 @@ export class Renderer {
       // A tiny camera recoil right after the hit, in a stable direction per combo.
       const ang = hash01(a.r, a.c, 9) * Math.PI * 2;
       this.tweens.delayCall(0.06, () => this.camera.recoil(Math.cos(ang) * T.recoil, Math.sin(ang) * T.recoil));
+      this.sfx?.impact(T.hitStop);
       if (settings.feature.hitStop) this.clock.hitStop((settings.reducedMotion ? T.hitStop * 0.5 : T.hitStop) * FEEL.scale.hitStop);
       this.camera.shake(T.trauma);
       this.camera.punch(T.punch);
