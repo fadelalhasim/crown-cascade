@@ -193,15 +193,15 @@ export class SoundsB {
   }
 
   /** A combo: weight (low body) + sparkle + a chord that grows with the tier. */
-  combo(tier: Tier): void {
-    if (!this.e.allow('combo', 0.9)) return;
+  combo(tier: Tier, delay = 0): void {
+    if (!this.e.allow('combo', 0.9, delay)) return;
     const e = this.e;
     const k = { small: 0, medium: 1, big: 2, huge: 3 }[tier];
-    e.noise({ vol: 0.08, freq: 2500, q: 0.6, a: 0.001, d: 0.03, r: 0.02, cat: 'special' });
-    e.voice(80 - k * 8, { vol: 0.22 + k * 0.04, from: 2, glide: 0.1, a: 0.003, d: 0.3 + k * 0.08, r: 0.25, cat: 'special' });
-    e.noise({ filter: 'lowpass', vol: 0.12 + k * 0.03, freq: 1200, to: 100, a: 0.004, d: 0.3 + k * 0.1, r: 0.25, verb: 0.35, cat: 'special' });
+    e.noise({ vol: 0.08, freq: 2500, q: 0.6, a: 0.001, d: 0.03, r: 0.02, delay, cat: 'special' });
+    e.voice(80 - k * 8, { vol: 0.22 + k * 0.04, from: 2, glide: 0.1, a: 0.003, d: 0.3 + k * 0.08, r: 0.25, delay, cat: 'special' });
+    e.noise({ filter: 'lowpass', vol: 0.12 + k * 0.03, freq: 1200, to: 100, a: 0.004, d: 0.3 + k * 0.1, r: 0.25, delay, verb: 0.35, cat: 'special' });
     RESOLVE_CHORD.slice(0, k + 2).forEach((s, i) =>
-      e.fm(note(s), { ratio: 2, index: 1.3, index2: 0.2, vol: 0.04, a: 0.005, d: 0.25, s: 0.2, hold: 0.05 * k, r: 0.35, delay: 0.04 + i * 0.03, verb: 0.45, lp: 5500, cat: 'special' }),
+      e.fm(note(s), { ratio: 2, index: 1.3, index2: 0.2, vol: 0.04, a: 0.005, d: 0.25, s: 0.2, hold: 0.05 * k, r: 0.35, delay: delay + 0.04 + i * 0.03, verb: 0.45, lp: 5500, cat: 'special' }),
     );
     e.duck(0.3 + k * 0.08, 0.5 + k * 0.25);
   }

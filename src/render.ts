@@ -215,7 +215,7 @@ export class Renderer {
   energy = 0;
   private energyTarget = 0;
   /** Last-moves tension 0-1 (vignette), eased toward [tensionTarget]. */
-  private tension = 0;
+  tension = 0;
   tensionTarget = 0;
   private frameGlow: HTMLCanvasElement | null = null;
   private vignetteImg: HTMLCanvasElement | null = null;

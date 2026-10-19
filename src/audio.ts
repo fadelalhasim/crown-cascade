@@ -4,6 +4,8 @@ import { Engine } from './audio/engine';
 import { MusicA, type SongName } from './audio/musicA';
 import { SoundsA, type Tier } from './audio/soundsA';
 import { SoundsB } from './audio/soundsB';
+import { MusicB } from './audio/musicB';
+import { FEEL } from './feel/feelConfig';
 
 /**
  * The game's audio facade. Everything is synthesized (src/audio/):
@@ -42,6 +44,20 @@ export class Sfx {
   private readonly a = new SoundsA(this.engine);
   private readonly b = new SoundsB(this.engine);
   private readonly musicA = new MusicA(this.engine);
+  private readonly musicB = new MusicB(this.engine);
+  private song: Song | null = null;
+  private audioPhase = settings.audio;
+
+  constructor() {
+    // Switching A/B in the debug menu moves the current track to the other engine.
+    settings.onChange(() => {
+      if (settings.audio === this.audioPhase) return;
+      this.audioPhase = settings.audio;
+      const s = this.song;
+      this.song = null;
+      this.music(s);
+    });
+  }
 
   /** The active sound set (A/B switch in the debug menu). */
   private get k(): SoundsA | SoundsB {
@@ -63,7 +79,7 @@ export class Sfx {
   }
   /** Tempo of the current track (effects sync to it). */
   get bpm(): number {
-    return this.musicA.bpm;
+    return settings.audio === 'A' ? this.musicA.bpm : this.musicB.bpm;
   }
 
   unlock(): void {
@@ -112,7 +128,11 @@ export class Sfx {
     if (settings.audio === 'B') this.b.chord(pan);
   }
   combo(tier: Tier): void {
-    this.k.combo(tier);
+    if (settings.audio === 'A') return this.a.combo(tier);
+    // Optional: land the stinger on the next 16th note (never later than the limit).
+    const Q = FEEL.audio;
+    const wait = Q.quantize ? this.musicB.toGrid(4) : 0;
+    this.b.combo(tier, wait <= Q.maxQuantizeDelay ? wait : 0);
   }
   convert(): void {
     this.k.convert();
@@ -183,9 +203,21 @@ export class Sfx {
     if (settings.audio === 'B') this.engine.dip(seconds + 0.08);
   }
 
-  /** Switches the background track (null stops it). */
+  /** Switches the background track (crossfades in Phase B; null stops it). */
   music(song: Song | null): void {
-    this.musicA.play(song);
+    this.song = song;
+    if (settings.audio === 'A') {
+      this.musicB.play(null);
+      this.musicA.play(song);
+    } else {
+      this.musicA.play(null);
+      this.musicB.play(song);
+    }
+  }
+
+  /** Feeds the adaptive level music: cascade energy and last-moves tension (0-1). */
+  musicLayers(energy: number, tension: number): void {
+    if (settings.audio === 'B') this.musicB.setLayers(energy, tension);
   }
 
   /** Every sound effect by name, for the debug sound board. */

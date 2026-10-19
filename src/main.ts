@@ -294,15 +294,28 @@ const QUALITY_LABEL: Record<string, string> = { auto: 'تلقائي', high: 'ع�
 function openSettings(): void {
   const row = (label: string, value: string, id: string) =>
     `<li><span>${label}</span><button class="btn small purple" data-set="${id}">${value}</button></li>`;
+  const volume = (label: string, key: 'music' | 'sfx') =>
+    `<li class="volume"><span>${label}</span><input type="range" min="0" max="1" step="0.05" value="${settings[key]}" data-vol="${key}" aria-label="${label}"></li>`;
   const panel = openModal(
     '<h2>الإعدادات</h2><ul class="tasks settings">' +
       row('جودة المؤثرات', QUALITY_LABEL[settings.quality] + (settings.quality === 'auto' ? ` (${QUALITY_LABEL[settings.tier]})` : ''), 'quality') +
       row('تقليل الحركة', settings.reduceMotion ? 'مفعّل' : 'متوقف', 'motion') +
       row('الاهتزاز', settings.vibration ? 'مفعّل' : 'متوقف', 'vibration') +
       row('الصوت', save.muted ? 'مكتوم' : 'مفعّل', 'sound') +
+      volume('الموسيقى', 'music') +
+      volume('المؤثرات الصوتية', 'sfx') +
       '</ul>',
     [{ label: 'تم', cls: 'green', onClick: closeModal }],
   );
+  panel.querySelectorAll<HTMLInputElement>('[data-vol]').forEach((input) => {
+    const key = input.dataset.vol as 'music' | 'sfx';
+    input.oninput = () => {
+      settings[key] = Number(input.value);
+      settings.save();
+    };
+    // A sample on release so the sound level can be judged.
+    input.onchange = () => (key === 'sfx' ? sfx.coin() : undefined);
+  });
   panel.querySelectorAll<HTMLButtonElement>('[data-set]').forEach((btn) => {
     btn.onclick = () => {
       sfx.click();
@@ -943,6 +956,7 @@ function loop(time: number): void {
   if (game) {
     const dt = renderer.frame(real);
     game.update(dt);
+    sfx.musicLayers(renderer.energy, renderer.tension);
     // The score counter rolls up instead of jumping.
     const target = game.shownScore;
     if (rolledScore !== target) {

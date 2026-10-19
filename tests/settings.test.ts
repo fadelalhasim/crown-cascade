@@ -29,6 +29,22 @@ describe('settings', () => {
     expect('praise' in settings.feature).toBe(false);
   });
 
+  it('music and sound volumes (and the motion preset) persist under the settings key', () => {
+    settings.music = 0.3;
+    settings.sfx = 0.55;
+    settings.preset = 'bouncy';
+    settings.save();
+    settings.music = 1;
+    settings.sfx = 1;
+    settings.preset = 'balanced';
+    settings.load();
+    expect(settings.music).toBe(0.3);
+    expect(settings.sfx).toBe(0.55);
+    expect(settings.preset).toBe('bouncy');
+    // The game save is a different key and is never touched.
+    expect([...store.keys()]).toEqual([KEY]);
+  });
+
   it('broken or out-of-range values fall back safely', () => {
     store.set(KEY, '{not json');
     expect(() => settings.load()).not.toThrow();

@@ -267,6 +267,14 @@ export const FEEL = {
     huge: { hitStop: 0.07, trauma: 0.85, punch: 0.036, flash: 0.4, vibrate: [60, 40, 80, 40, 120], recoil: 0.08 },
   },
 
+  /** Audio timing options. */
+  audio: {
+    /** Snap combo stingers to the music's next 16th note (off: it can feel laggy). */
+    quantize: false,
+    /** Never delay a stinger by more than this (s). */
+    maxQuantizeDelay: 0.04,
+  },
+
   /** Board reactions (the reward that replaced praise text). */
   react: {
     /** Ripple wave speed (cells/s) and outward kick (cells/s at the center). */

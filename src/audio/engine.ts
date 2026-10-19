@@ -33,6 +33,8 @@ export interface Env {
 }
 
 export interface VoiceOpts extends Env {
+  /** Send to this node instead of the category bus (music layers). */
+  dest?: AudioNode;
   type?: OscillatorType;
   vol?: number;
   delay?: number;
@@ -60,6 +62,7 @@ export interface FmOpts extends VoiceOpts {
 }
 
 export interface NoiseOpts extends Env {
+  dest?: AudioNode;
   vol?: number;
   delay?: number;
   pan?: number;
@@ -227,7 +230,7 @@ export class Engine {
   }
 
   /** Routes a voice's output: optional pan, its category bus, and a reverb send. */
-  private route(node: AudioNode, o: { pan?: number; verb?: number; cat?: Category }): void {
+  private route(node: AudioNode, o: { pan?: number; verb?: number; cat?: Category; dest?: AudioNode }): void {
     const ctx = this.ctx!;
     let n = node;
     if (o.pan) {
@@ -235,7 +238,7 @@ export class Engine {
       p.pan.value = Math.max(-1, Math.min(1, o.pan));
       n = n.connect(p);
     }
-    n.connect(this.out(o.cat));
+    n.connect(o.dest ?? this.out(o.cat));
     if (o.verb && this.verbIn) {
       const send = ctx.createGain();
       send.gain.value = o.verb;
@@ -359,6 +362,7 @@ export class Engine {
    * short averaged delay line. Buffers are cached per pitch.
    */
   pluck(freq: number, o: VoiceOpts & { bright?: number } = {}): void {
+    if (!Number.isFinite(freq) || freq < 20) return;
     const ctx = this.ctx;
     if (!ctx || !this.master) return;
     const key = Math.round(freq);
