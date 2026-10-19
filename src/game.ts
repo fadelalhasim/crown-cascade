@@ -14,6 +14,8 @@ export interface GameUI {
   win(g: Game, stars: number): void;
   /** A treasure chest opened: [coins] found inside. */
   chest(coins: number): void;
+  /** Goal items counted by a pass or collect: [before] are the counts shown until now. */
+  goalFx?(g: Game, e: Extract<MoveEvent, { type: 'pass' | 'collect' }>, before: number[]): void;
   lose(g: Game): void;
 }
 
@@ -22,9 +24,6 @@ export type TargetBooster = 'hammer' | 'arrow' | 'cannon';
 
 const adjacent = (a: Pos, b: Pos) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
 const samePos = (a: Pos | null, b: Pos) => !!a && a[0] === b[0] && a[1] === b[1];
-const PRAISE = ['رائع!', 'مذهل!', 'خرافي!', 'أسطوري!'];
-/** Combos big enough to buzz the phone. */
-const BIG_ACTS = new Set<Act['kind']>(['bigBomb', 'bigCross', 'clearAll', 'lightConvert', 'tripleProp']);
 
 /** Points for each move left over when the goals are done. */
 export const BONUS_PER_MOVE = 100;
@@ -192,17 +191,19 @@ export class Game {
     return {
       pass: (e) => {
         if (this.disposed) return;
+        const before = this.shownGoals;
         this.shownScore += e.gain;
         this.shownGoals = e.goals;
+        this.ui.goalFx?.(this, e, before);
         this.ui.hud(this);
         if (e.ev.chests.length) this.ui.chest(e.ev.chests.length * CHEST_COINS);
-        const big = e.ev.acts.some((a) => BIG_ACTS.has(a.kind));
-        if (e.cascade >= 3 || big) settings.vibrate(e.cascade >= 3 ? 25 : 45);
-        if (e.cascade >= 2 && e.ev.groups && e.cascade % 2 === 0) this.ui.banner(PRAISE[Math.min(PRAISE.length - 1, e.cascade / 2 - 1)]);
+        if (e.cascade >= 3) settings.vibrate(25);
       },
       collect: (e) => {
         if (this.disposed) return;
+        const before = this.shownGoals;
         this.shownGoals = e.goals;
+        this.ui.goalFx?.(this, e, before);
         this.ui.hud(this);
       },
       skipped: (rest) => {

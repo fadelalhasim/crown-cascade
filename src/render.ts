@@ -1,5 +1,5 @@
 import { drawFuseSpark, roundRect, type Ctx } from './art';
-import { CHAIN_GAP, LINE_STEP, type Act, type Board, type ClearEvents, type Pos, type Special } from './board';
+import { CHAIN_GAP, CHEST_COINS, LINE_STEP, type Act, type Board, type ClearEvents, type Pos, type Special } from './board';
 import type { Sfx } from './audio';
 import { Camera } from './feel/camera';
 import { Clock } from './feel/clock';
@@ -156,6 +156,13 @@ export class Renderer {
   private skipping = false;
   /** True while a list of events is playing. */
   playing = false;
+  /** Floating score numbers (board space, cells). */
+  private floats: { x: number; y: number; text: string; color: string; size: number; t: number }[] = [];
+  /** Current praise text (one at a time). */
+  private praiseNow: { tier: number; t: number; tilt: number } | null = null;
+  /** Highest praise tier shown during the current move, and when each tier was last shown. */
+  private moveTier = -1;
+  private praisedAt: number[] = [];
   /** Called when a combo lands (praise text, music duck). */
   onCombo: ((tier: keyof typeof FEEL.combos) => void) | null = null;
   /** The event being played (debug overlay). */
@@ -188,6 +195,8 @@ export class Renderer {
     this.camera.reset();
     this.dying = [];
     this.fx = [];
+    this.floats = [];
+    this.praiseNow = null;
     this.selected = null;
     this.hint = null;
     this.falling = 0;
@@ -406,6 +415,7 @@ export class Renderer {
   /** Plays a move's events in order. Resolves when the board is still again. */
   async play(events: MoveEvent[], hooks: PlayHooks = {}): Promise<void> {
     this.playing = true;
+    this.moveTier = -1;
     try {
       for (let i = 0; i < events.length; i++) {
         if (this.skipping) {
@@ -596,6 +606,11 @@ export class Renderer {
     // A special the player fired gets a short wind-up before everything happens.
     const first = ev.acts.find((a) => (a.delay ?? 0) === 0 && a.consume?.length);
     const lead = cascade === 0 && first ? windUp(first.kind) : 0;
+    // Each cascade is a little bigger than the last.
+    const C = FEEL.cascade;
+    this.emit.intensity = Math.min(C.maxIntensity, 1 + cascade * C.intensityStep);
+    if (cascade >= 2) this.praise(Math.min(4, cascade - 2));
+    this.scoreFloats(ev, lead);
     const converts = new Map<number, { special: Special; at: number }>();
     for (const a of ev.acts) {
       if (a.kind === 'lightConvert' && a.targets && a.converted) {
@@ -651,6 +666,7 @@ export class Renderer {
     }
     for (const k of ev.chests) {
       later(k.delay, () => {
+        this.addFloat(k.c + 0.5, k.r + 0.2, '+' + CHEST_COINS + ' 🪙', '#ffd23f', 0.62, 0);
         this.ob.chest[k.r][k.c] = false;
         this.emit.coins(k.c + 0.5, k.r + 0.5);
         this.emit.splinters(k.c + 0.5, k.r + 0.5, true);
@@ -859,6 +875,18 @@ export class Renderer {
     for (const f of this.fx) if (f.t < f.dur) this.fx[n++] = f;
     this.fx.length = n;
     this.flash = Math.max(0, this.flash - dt * 2.5);
+    if (this.floats.length) {
+      let k = 0;
+      for (const f of this.floats) {
+        f.t += dt;
+        if (f.t < FEEL.score.floatTime) this.floats[k++] = f;
+      }
+      this.floats.length = k;
+    }
+    if (this.praiseNow) {
+      this.praiseNow.t += dt;
+      if (this.praiseNow.t > FEEL.praise.enter + FEEL.praise.hold + 0.25) this.praiseNow = null;
+    }
   }
 
   // -------------------------------------------------------------- effects
@@ -1209,6 +1237,7 @@ export class Renderer {
       settings.vibrate(T.vibrate);
       this.emit.flash(a.c + 0.5, a.r + 0.5, 2.2, '#ffffff', 0.3, 1);
       this.sfx?.combo(tier);
+      this.praise({ small: 0, medium: 1, big: 2, huge: 3 }[tier]);
       this.onCombo?.(tier);
     });
   }
@@ -1325,6 +1354,127 @@ export class Renderer {
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
     });
+  }
+
+  /**
+   * Praise text. Only climbs within a move (never shows a lower tier after
+   * a higher one), and a tier needs a few seconds before it repeats.
+   */
+  praise(tier: number): void {
+    if (!settings.feature.praise || tier <= this.moveTier) return;
+    const last = this.praisedAt[tier] ?? -99;
+    if (this.time - last < FEEL.praise.repeatGap && tier < 4) return;
+    this.moveTier = tier;
+    this.praisedAt[tier] = this.time;
+    this.praiseNow = { tier, t: 0, tilt: (Math.random() < 0.5 ? -1 : 1) * FEEL.praise.tilt };
+    this.sfx?.praise(tier);
+  }
+
+  private addFloat(x: number, y: number, text: string, color: string, size: number, delay: number): void {
+    this.floats.push({ x, y, text, color, size, t: -delay });
+  }
+
+  /**
+   * Floating score: cleared tiles are grouped by distance, so one match shows
+   * one number (and a big blast a few), each at its group's center.
+   */
+  private scoreFloats(ev: ClearEvents, lead: number): void {
+    if (!ev.score || !ev.cleared.length) return;
+    const S = FEEL.score;
+    const groups: { x: number; y: number; n: number; delay: number }[] = [];
+    for (const cl of ev.cleared) {
+      const g = groups.find((q) => Math.abs(q.x / q.n - cl.c) < S.mergeDist && Math.abs(q.y / q.n - cl.r) < S.mergeDist);
+      if (g) {
+        g.x += cl.c;
+        g.y += cl.r;
+        g.n++;
+        g.delay = Math.max(g.delay, cl.delay);
+      } else groups.push({ x: cl.c, y: cl.r, n: 1, delay: cl.delay });
+    }
+    // Too many little numbers is clutter: merge down to the biggest few.
+    groups.sort((a, b) => b.n - a.n);
+    const keep = groups.slice(0, 4);
+    for (const g of groups.slice(4)) keep[keep.length - 1].n += g.n;
+    const total = keep.reduce((s, g) => s + g.n, 0);
+    let left = ev.score;
+    keep.forEach((g, i) => {
+      const value = i === keep.length - 1 ? left : Math.round((ev.score * g.n) / total / 10) * 10;
+      left -= value;
+      if (value <= 0) return;
+      const color = value >= 1000 ? '#ff9ad8' : value >= 300 ? '#ffb347' : value >= 100 ? '#ffe27a' : '#ffffff';
+      const size = value >= 1000 ? 0.75 : value >= 300 ? 0.62 : value >= 100 ? 0.52 : 0.44;
+      this.addFloat(g.x / g.n + 0.5, g.y / g.n + 0.5, String(value), color, size, g.delay + lead + FEEL.match.swellTime);
+    });
+  }
+
+  /** Screen position of a cell's center (for things that fly off the board). */
+  cellToScreen(r: number, c: number): [number, number] {
+    const rect = this.canvas.getBoundingClientRect();
+    return [rect.left + this.margin + (c + 0.5) * this.cell, rect.top + this.margin + (r + 0.5) * this.cell];
+  }
+
+  /** The sprite that stands for a goal (for icons flying to the HUD). */
+  goalSprite(type: string, color: number): HTMLCanvasElement {
+    switch (type) {
+      case 'color':
+        return this.sprites.piece(color, 'none');
+      case 'items':
+        return this.sprites.piece(0, 'none', true);
+      case 'box':
+        return this.sprites.obstacle('box', 1);
+      case 'grass':
+        return this.sprites.obstacle('grass');
+      default:
+        return this.sprites.obstacle('carpet');
+    }
+  }
+
+  private drawText(ctx: Ctx, text: string, x: number, y: number, px: number, fill: string, stroke: string): void {
+    ctx.font = `${Math.round(px)}px Lalezar, system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(2, px * 0.16);
+    ctx.strokeStyle = stroke;
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = fill;
+    ctx.fillText(text, x, y);
+  }
+
+  private drawFloats(ctx: Ctx): void {
+    const S = FEEL.score;
+    const s = this.cell;
+    for (const f of this.floats) {
+      if (f.t < 0) continue;
+      const p = f.t / S.floatTime;
+      const pop = p < 0.15 ? ease.backOut(p / 0.15) : 1;
+      ctx.globalAlpha = p > 0.6 ? 1 - (p - 0.6) / 0.4 : 1;
+      this.drawText(ctx, f.text, f.x * s, (f.y - S.floatRise * ease.quadOut(p)) * s, f.size * s * pop, f.color, 'rgba(30, 20, 80, 0.85)');
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private drawPraise(ctx: Ctx): void {
+    const pr = this.praiseNow;
+    if (!pr) return;
+    const P = FEEL.praise;
+    const tier = P.tiers[pr.tier];
+    const b = this.board!;
+    const s = this.cell;
+    const inP = Math.min(1, pr.t / P.enter);
+    const out = Math.max(0, (pr.t - P.enter - P.hold) / 0.25);
+    const scale = ease.backOut(inP) * (1 + out * 0.3);
+    ctx.save();
+    ctx.translate((b.cols * s) / 2, (b.rows * s) * 0.42);
+    ctx.rotate(pr.tilt * (1 - inP) + pr.tilt * 0.3);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = 1 - out;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = s * 0.3;
+    ctx.shadowOffsetY = s * 0.08;
+    this.drawText(ctx, tier.text, 0, 0, s * tier.size, tier.fill, tier.stroke);
+    ctx.restore();
+    ctx.globalAlpha = 1;
   }
 
   /** A tile popping: shards in its color, sparkles, a soft flash and a small ring. */
@@ -1539,6 +1689,9 @@ export class Renderer {
     for (const f of this.fx) if (f.t >= 0) f.draw(ctx, Math.min(1, f.t / f.dur));
 
     this.drawParticles(ctx, ma, mb, mc, md, me, mf);
+
+    if (this.floats.length) this.drawFloats(ctx);
+    if (this.praiseNow) this.drawPraise(ctx);
 
     if (this.flash > 0) {
       ctx.globalCompositeOperation = 'lighter';

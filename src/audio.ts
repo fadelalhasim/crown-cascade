@@ -133,6 +133,21 @@ export class Sfx {
     this.tone(note(19), 0.08, { type: 'triangle', vol: 0.05 });
   }
 
+  /** Praise text; higher tiers get brighter chords. */
+  praise(tier: number): void {
+    [0, 4, 7, 12, 16].slice(0, tier + 2).forEach((s, i) => this.tone(note(s + 12), 0.25, { type: 'triangle', vol: 0.06, delay: i * 0.05 }));
+  }
+
+  /** A goal item reaching its slot. */
+  goalTick(): void {
+    this.tone(note(24), 0.06, { type: 'sine', vol: 0.06 });
+  }
+
+  /** A goal completed. */
+  goalDone(): void {
+    [12, 16, 19, 24].forEach((s, i) => this.tone(note(s), 0.2, { type: 'triangle', vol: 0.1, delay: i * 0.06 }));
+  }
+
   click(): void {
     this.tone(820, 0.06, { type: 'triangle', vol: 0.08 });
   }
@@ -144,7 +159,9 @@ export class Sfx {
     this.tone(300, 0.1, { type: 'square', vol: 0.05, to: 220, delay: 0.12 });
   }
   match(cascade: number): void {
-    const f = note(Math.min(cascade, 10) * 2);
+    // Climbs a pentatonic scale, so long chains stay musical.
+    const scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+    const f = note(scale[Math.min(cascade, scale.length - 1)]);
     this.tone(f, 0.18, { vol: 0.18 });
     this.tone(f * 1.5, 0.22, { vol: 0.1, delay: 0.05 });
   }

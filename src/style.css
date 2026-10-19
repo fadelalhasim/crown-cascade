@@ -634,3 +634,55 @@ small {
 .settings .btn {
   min-width: 110px;
 }
+
+/* ---------------------------------------------------------------- feedback */
+
+#fx-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 50;
+}
+.bump {
+  animation: bump 0.22s ease-out;
+}
+@keyframes bump {
+  40% {
+    transform: scale(1.25);
+  }
+}
+.goal.complete {
+  animation: goal-complete 0.5s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+@keyframes goal-complete {
+  0% {
+    transform: scale(0.6);
+  }
+  50% {
+    transform: scale(1.35);
+  }
+}
+#moves.low {
+  color: #ffb36b;
+  animation: pulse 1.1s ease-in-out infinite;
+}
+#moves.last {
+  color: #ff6b6b;
+  animation: pulse-strong 0.6s ease-in-out infinite;
+}
+@keyframes pulse-strong {
+  50% {
+    transform: scale(1.3);
+    text-shadow: 0 0 14px rgba(255, 80, 80, 0.9);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #moves.low,
+  #moves.last,
+  .bump,
+  .goal.complete {
+    animation: none;
+  }
+}

@@ -10,6 +10,7 @@ import { Renderer, drawBox, drawCarpet, drawChest, drawGrass, drawIce, drawTile 
 import { load, starsAvailable, store } from './save';
 import { settings } from './feel/settings';
 import { FEEL } from './feel/feelConfig';
+import { Overlay } from './feel/overlay';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -18,6 +19,12 @@ const sfx = new Sfx();
 sfx.muted = save.muted;
 const canvas = $('board') as HTMLCanvasElement;
 const renderer = new Renderer(canvas);
+const overlay = new Overlay($('fx-overlay') as HTMLCanvasElement);
+/** Goal items still flying to the HUD, per goal (the HUD counts them as not yet done). */
+let goalsInFlight: number[] = [];
+/** The score number as currently shown (rolls toward the real one). */
+let rolledScore = 0;
+let lastMoves = -1;
 settings.load();
 renderer.sfx = sfx;
 let game: Game | null = null;
@@ -405,6 +412,10 @@ function startLevel(def: LevelDef, boosters: BoosterKind[]): void {
   store(save);
   show('play');
   $('level-label').textContent = `المستوى ${def.id}`;
+  goalsInFlight = [];
+  rolledScore = 0;
+  $('score').textContent = '0';
+  lastMoves = -1;
   game = new Game(def, renderer, sfx, ui, boosters.map((b) => PRE_SPECIAL[b]!()));
   const wrap = $('goals');
   wrap.innerHTML = '';
@@ -420,6 +431,58 @@ function startLevel(def: LevelDef, boosters: BoosterKind[]): void {
 
 let goalEls: { item: HTMLElement; count: HTMLElement }[] = [];
 
+/** Restarts a one-shot CSS animation class on an element. */
+function bump(el: HTMLElement, cls = 'bump'): void {
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+
+function goalComplete(item: HTMLElement): void {
+  sfx.goalDone();
+  bump(item, 'complete');
+  const r = item.getBoundingClientRect();
+  overlay.burst(r.left + r.width / 2, r.top + r.height / 2, ['#7dff7a', '#ffe27a', '#ffffff'], 18, 200, 0.6, 200);
+}
+
+/**
+ * Goal items fly from where they were cleared to their slot in the HUD,
+ * staggered; each arrival ticks the counter down with a pulse.
+ */
+function flyGoals(g: Game, e: Parameters<NonNullable<GameUI['goalFx']>>[1], before: number[]): void {
+  const G = FEEL.goals;
+  g.board.goals.forEach((goal, i) => {
+    const n = Math.max(0, (before[i] ?? 0) - e.goals[i]);
+    if (!n) return;
+    let cells: { r: number; c: number; delay: number }[] = [];
+    if (e.type === 'collect') cells = goal.type === 'items' ? e.items.map((it) => ({ ...it, delay: 0 })) : [];
+    else if (goal.type === 'color') cells = e.ev.cleared.filter((t) => t.color === goal.color);
+    else if (goal.type === 'box') cells = e.ev.boxes.filter((b) => b.hp === 0 && !e.ev.chests.some((k) => k.r === b.r && k.c === b.c));
+    else if (goal.type === 'grass') cells = e.ev.grass;
+    else if (goal.type === 'carpet') cells = e.ev.carpet;
+    const slot = goalEls[i]?.item;
+    if (!slot) return;
+    const icon = slot.querySelector('canvas') as HTMLCanvasElement | null;
+    const rect = (icon ?? slot).getBoundingClientRect();
+    const to: [number, number] = [rect.left + rect.width / 2, rect.top + rect.height / 2];
+    const flying = Math.min(n, G.maxFlying, cells.length);
+    goalsInFlight[i] = (goalsInFlight[i] ?? 0) + flying;
+    const sprite = renderer.goalSprite(goal.type, goal.color);
+    for (let k = 0; k < flying; k++) {
+      const cell = cells[k];
+      const from = renderer.cellToScreen(cell.r, cell.c);
+      // Items leave as they break (the logic's stagger), then one after another.
+      overlay.fly(sprite, from, to, renderer.cell * 0.9, rect.height * 1.1, cell.delay + 0.15 + k * G.flyStagger, () => {
+        goalsInFlight[i] = Math.max(0, (goalsInFlight[i] ?? 0) - 1);
+        sfx.goalTick();
+        bump(slot);
+        overlay.burst(to[0], to[1], ['#ffffff', '#ffe27a'], 5, 120, 0.35, 100);
+        if (game === g) ui.hud(g);
+      });
+    }
+  });
+}
+
 /** Leaving a level that isn't won costs a life. */
 function abandonLevel(): void {
   loseLife(save, now());
@@ -432,12 +495,18 @@ const ui: GameUI = {
     if (g !== game) return;
     const moves = $('moves');
     moves.textContent = String(g.moves);
-    moves.classList.toggle('low', g.moves <= 5);
-    $('score').textContent = String(g.shownScore);
-    g.shownGoals.forEach((remaining, i) => {
+    moves.classList.toggle('low', g.moves <= FEEL.moves.warnAt && g.moves > 1);
+    moves.classList.toggle('last', g.moves === 1);
+    if (lastMoves !== g.moves) {
+      if (lastMoves !== -1) bump(moves);
+      lastMoves = g.moves;
+    }
+    g.shownGoals.forEach((left, i) => {
       const el = goalEls[i];
       if (!el) return;
+      const remaining = left + (goalsInFlight[i] ?? 0);
       const done = remaining <= 0;
+      if (done && !el.item.classList.contains('done')) goalComplete(el.item);
       el.count.textContent = done ? '✓' : String(remaining);
       el.item.classList.toggle('done', done);
     });
@@ -454,6 +523,10 @@ const ui: GameUI = {
     save.boosters[kind] = Math.max(0, save.boosters[kind] - 1);
     store(save);
     updateBoosters();
+  },
+  goalFx(g, e, before) {
+    if (g !== game) return;
+    flyGoals(g, e, before);
   },
   chest(coins) {
     save.coins += coins;
@@ -672,7 +745,10 @@ canvas.addEventListener('pointercancel', () => {
 });
 
 document.addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
-window.addEventListener('resize', () => renderer.resize());
+window.addEventListener('resize', () => {
+  renderer.resize();
+  overlay.resize();
+});
 
 $('play-btn').onclick = () => (sfx.click(), preLevel(save.level));
 $('map-btn').onclick = () => (sfx.click(), show('map'));
@@ -721,7 +797,15 @@ function loop(time: number): void {
   if (game) {
     const dt = renderer.frame(real);
     game.update(dt);
+    // The score counter rolls up instead of jumping.
+    const target = game.shownScore;
+    if (rolledScore !== target) {
+      rolledScore += (target - rolledScore) * Math.min(1, FEEL.score.rollRate * Math.min(real, 0.1));
+      if (Math.abs(target - rolledScore) < 1) rolledScore = target;
+      $('score').textContent = String(Math.round(rolledScore));
+    }
   }
+  overlay.update(Math.min(real, 0.05));
   requestAnimationFrame(loop);
 }
 
@@ -744,6 +828,8 @@ if (import.meta.env.DEV) {
       return game;
     },
     renderer,
+    overlay,
+    ui,
     settings,
     save,
   };
