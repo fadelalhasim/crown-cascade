@@ -130,6 +130,9 @@ class Settings {
   /** Short haptic pattern, if allowed. */
   vibrate(pattern: number | number[]): void {
     if (!this.vibration) return;
+    // Browsers refuse (and log an error) before the first tap.
+    const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+    if (ua && !ua.hasBeenActive) return;
     try {
       navigator.vibrate?.(pattern);
     } catch {

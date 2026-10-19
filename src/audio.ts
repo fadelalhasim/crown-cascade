@@ -1,3 +1,4 @@
+import { settings } from './feel/settings';
 /** Synthesized sound effects (Web Audio), so the game ships without audio files. */
 
 interface ToneOpts {
@@ -173,7 +174,7 @@ export class Sfx {
 
   /** A short buzz on phones for big moments (silent when muted). */
   buzz(ms: number): void {
-    if (!this.muted) navigator.vibrate?.(ms);
+    settings.vibrate(ms);
   }
 
   /** Switches the background tune (null stops it). */

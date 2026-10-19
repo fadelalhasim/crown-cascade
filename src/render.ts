@@ -5,6 +5,7 @@ import { Camera } from './feel/camera';
 import { Clock } from './feel/clock';
 import { backOut, ease } from './feel/ease';
 import { FEEL } from './feel/feelConfig';
+import { Emitters } from './feel/emitters';
 import { Particles, type Emit } from './feel/particles';
 import { settings } from './feel/settings';
 import { Sprites, TILE_BOX } from './feel/sprites';
@@ -72,6 +73,10 @@ interface Dying {
   convertTo?: Special;
   convertAt?: number;
   popped: boolean;
+  /** Pulled into a new special at this cell instead of popping. */
+  pullTo?: Pos;
+  x0?: number;
+  y0?: number;
 }
 
 interface Effect {
@@ -95,6 +100,7 @@ export class Renderer {
   readonly tweens = new TweenManager();
   readonly particles = new Particles();
   readonly sprites = new Sprites();
+  readonly emit = new Emitters(this.particles);
   private readonly ctx: Ctx;
   private dpr = 1;
   private time = 0;
@@ -119,6 +125,9 @@ export class Renderer {
   /** Running custom animations (swap arcs, nope shakes). */
   private motions: { p: number; done: boolean; step: () => void }[] = [];
   private landTicks = 0;
+  /** Per-cell obstacle wobble (1 → 0 after a hit) and carpet unroll (0 → 1). */
+  private jolt: number[][] = [];
+  private unroll: number[][] = [];
   /** Watchdog: seconds playback has waited with nothing animating. */
   private stall = 0;
   private stallWake: (() => void) | null = null;
@@ -149,6 +158,8 @@ export class Renderer {
     for (const t of this.tiles.values()) this.pool.push(t);
     this.tiles.clear();
     this.holes = board.cells.map((row) => row.map((c) => c.hole));
+    this.jolt = board.cells.map((row) => row.map(() => 0));
+    this.unroll = board.cells.map((row) => row.map(() => 1));
     this.exits = board.cells.map((row) => row.map((c) => c.exit));
     this.syncObstacles();
     // Opening drop: every tile falls in from above, column by column.
@@ -434,7 +445,8 @@ export class Renderer {
         for (const it of e.items) {
           const v = this.dropTile(it.id);
           this.dying.push({ color: 0, special: 'none', item: true, x: v?.x ?? it.c, y: v?.y ?? it.r, t: 0, popped: false });
-          this.ring(it.r, it.c, 1.2, 0, 0.2);
+          this.emit.gold(it.c + 0.5, it.r + 0.5);
+          this.camera.shake(0.12);
         }
         await this.wait(0.3);
         break;
@@ -550,10 +562,18 @@ export class Renderer {
         });
       }
     }
+    // Matched cells that merge into a new special get pulled into it.
+    const pulls = new Map<number, Pos>();
+    const W = this.board!.cols;
+    for (const cr of ev.created) for (const [r, c] of cr.from) pulls.set(r * W + c, [cr.r, cr.c]);
     for (const cl of ev.cleared) {
       const v = this.tiles.get(cl.id);
       const conv = converts.get(cl.id);
+      const pullTo = cl.delay === 0 && cl.special === 'none' ? pulls.get(cl.r * W + cl.c) : undefined;
       this.dying.push({
+        pullTo,
+        x0: v?.x ?? cl.c,
+        y0: v?.y ?? cl.r,
         color: v?.color ?? cl.color,
         special: v?.special ?? cl.special,
         item: false,
@@ -574,43 +594,61 @@ export class Renderer {
     };
     for (const b of ev.boxes) {
       later(b.delay, () => {
+        const chest = this.ob.chest[b.r][b.c];
         this.ob.box[b.r][b.c] = b.hp;
-        this.burst(b.c, b.r, '#c27a3a', 10);
+        this.jolt[b.r][b.c] = 1;
+        if (chest) this.emit.sparkles(b.c + 0.5, b.r + 0.5, '#ffe27a', 3);
+        else this.emit.splinters(b.c + 0.5, b.r + 0.5, b.hp === 0);
+        if (b.hp === 0) this.camera.shake(0.06);
       });
     }
     for (const k of ev.chests) {
       later(k.delay, () => {
         this.ob.chest[k.r][k.c] = false;
-        this.burst(k.c, k.r, '#ffd23f', 22);
+        this.emit.coins(k.c + 0.5, k.r + 0.5);
+        this.emit.splinters(k.c + 0.5, k.r + 0.5, true);
+        this.camera.shake(0.15);
       });
     }
     for (const g of ev.grass) {
       later(g.delay, () => {
         this.ob.grass[g.r][g.c] = false;
-        this.burst(g.c, g.r, '#8be35f', 6);
+        this.emit.leaves(g.c + 0.5, g.r + 0.5);
       });
     }
     for (const i of ev.ice) {
       later(i.delay, () => {
         this.ob.ice[i.r][i.c] = i.left;
-        this.burst(i.c, i.r, '#e6f8ff', 10);
+        this.jolt[i.r][i.c] = 1;
+        this.emit.ice(i.c + 0.5, i.r + 0.5, i.left === 0);
       });
     }
     for (const k of ev.carpet) {
       later(k.delay, () => {
         this.ob.carpet[k.r][k.c] = true;
-        this.burst(k.c, k.r, '#e04a63', 6);
+        this.unroll[k.r][k.c] = 0;
+        this.emit.carpet(k.c + 0.5, k.r + 0.5);
       });
     }
+    const M = FEEL.merge;
     for (const cr of ev.created) {
       const v = this.addTile(cr.tile.id, cr.tile.color, cr.tile.special, !!cr.tile.item, cr.c, cr.r);
       v.scale = 0;
-      this.tweens.to(v, 'scale', 1, 0.25, { delay: 0.12, ease: ease.backOut });
-      last = Math.max(last, 0.3);
+      // The pulled tiles arrive, flash, and the new special pops out with overshoot.
+      this.tweens.to(v, 'scale', 1, M.appearTime, { delay: M.pullTime, ease: backOut(M.appearOvershoot) });
+      this.tweens.delayCall(M.pullTime, () => {
+        const x = cr.c + 0.5;
+        const y = cr.r + 0.5;
+        this.emit.flash(x, y, 1.2, '#ffffff', M.flashTime, 0.95);
+        this.emit.ring(x, y, 1.1, '#fff4c0', 0.32, 0.9);
+        this.emit.sparkles(x, y, '#fff4c0', M.burst, 3.5);
+        this.sfx?.create();
+      });
+      last = Math.max(last, M.pullTime + M.appearTime * 0.6);
     }
     for (const a of ev.acts) last = Math.max(last, this.actFx(a));
     this.passSounds(ev, cascade);
-    return last + 0.24;
+    return last + FEEL.match.swellTime + FEEL.match.popTime * 0.85;
   }
 
   /**
@@ -645,7 +683,6 @@ export class Renderer {
     const sfx = this.sfx;
     if (!sfx) return;
     if (ev.groups) sfx.match(cascade);
-    if (ev.created.length) sfx.create();
     for (const a of ev.acts.slice(0, 8)) {
       const d = a.delay ?? 0;
       switch (a.kind) {
@@ -752,15 +789,24 @@ export class Renderer {
           d.convertTo = undefined;
         }
       }
-      if (!d.popped && d.t >= 0) {
+      if (d.pullTo) {
+        // Pulled toward the new special (ease-in), then gone.
+        const q = Math.min(1, Math.max(0, d.t) / FEEL.merge.pullTime);
+        const k = q * q * q;
+        d.x = d.x0! + (d.pullTo[1] - d.x0!) * k;
+        d.y = d.y0! + (d.pullTo[0] - d.y0!) * k;
+        continue;
+      }
+      if (!d.popped && d.t >= FEEL.match.swellTime) {
         d.popped = true;
-        const plain = d.special === 'none' && !d.item;
-        this.burst(d.x, d.y, plain ? Sprites.color(d.color).main : '#ffe27a', plain ? 7 : 14);
+        this.popFx(d);
       }
     }
     let n = 0;
-    for (const d of this.dying) if (d.t < FEEL.match.popTime + 0.08) this.dying[n++] = d;
+    const M = FEEL.match;
+    for (const d of this.dying) if (d.t < (d.pullTo ? FEEL.merge.pullTime : M.swellTime + M.popTime)) this.dying[n++] = d;
     this.dying.length = n;
+    this.updateCells(dt);
 
     for (const f of this.fx) {
       const before = f.t;
@@ -927,6 +973,53 @@ export class Renderer {
     });
   }
 
+  /** A tile popping: shards in its color, sparkles, a soft flash and a small ring. */
+  private popFx(d: Dying): void {
+    const x = d.x + 0.5;
+    const y = d.y + 0.5;
+    if (d.item) {
+      this.emit.gold(x, y);
+      return;
+    }
+    if (d.special !== 'none') {
+      this.emit.sparkles(x, y, '#ffe27a', 6, 3);
+      this.emit.flash(x, y, 1, '#fff4c0', 0.18);
+      return;
+    }
+    const sw = Sprites.color(d.color);
+    this.emit.shards(x, y, sw.main, sw.dark);
+    this.emit.sparkles(x, y, sw.light);
+    this.emit.flash(x, y, 0.7, '#ffffff', FEEL.match.flashTime, 0.6);
+    this.emit.ring(x, y, FEEL.match.ringRadius, sw.light, FEEL.match.ringTime, 0.55);
+  }
+
+  /** Obstacle wobble decay and carpet unrolling. */
+  private updateCells(dt: number): void {
+    const unrollRate = dt / FEEL.obstacles.carpetRipple;
+    for (let r = 0; r < this.jolt.length; r++) {
+      const jr = this.jolt[r];
+      const ur = this.unroll[r];
+      for (let c = 0; c < jr.length; c++) {
+        if (jr[c] > 0) jr[c] = Math.max(0, jr[c] - dt * 5);
+        if (ur[c] < 1) ur[c] = Math.min(1, ur[c] + unrollRate);
+      }
+    }
+  }
+
+  /** Draws an obstacle sprite with its hit wobble. */
+  private drawCell(ctx: Ctx, img: HTMLCanvasElement, r: number, c: number): void {
+    const s = this.cell;
+    const j = this.jolt[r]?.[c] ?? 0;
+    if (j <= 0) {
+      ctx.drawImage(img, c * s, r * s, s, s);
+      return;
+    }
+    const k = 1 + 0.14 * Math.sin(j * Math.PI) ;
+    const w = s * k;
+    const off = Math.sin(j * 20) * j * s * 0.04;
+    ctx.drawImage(img, c * s + (s - w) / 2 + off, r * s + (s - w) / 2, w, w);
+  }
+
   /** Simple round burst at a cell (cells → px happens at draw time). */
   private burst(cx: number, cy: number, color: string, n: number): void {
     const count = Math.round(n * settings.particleScale());
@@ -982,7 +1075,18 @@ export class Renderer {
     for (let r = 0; r < b.rows; r++) {
       for (let c = 0; c < b.cols; c++) {
         if (this.holes[r][c]) continue;
-        if (this.ob.carpet[r][c]) ctx.drawImage(this.sprites.obstacle('carpet'), c * s, r * s, s, s);
+        if (this.ob.carpet[r][c]) {
+          const u = this.unroll[r][c];
+          if (u >= 1) ctx.drawImage(this.sprites.obstacle('carpet'), c * s, r * s, s, s);
+          else {
+            // Unrolls like cloth: grows with a little overshoot from its center.
+            const k = ease.backOut(u);
+            const w = s * k;
+            ctx.globalAlpha = Math.min(1, u * 2);
+            ctx.drawImage(this.sprites.obstacle('carpet'), c * s + (s - w) / 2, r * s + (s - s * Math.min(1, k)) / 2, w, s * Math.min(1, k));
+            ctx.globalAlpha = 1;
+          }
+        }
         if (this.ob.grass[r][c]) ctx.drawImage(this.sprites.obstacle('grass'), c * s, r * s, s, s);
         if (showExits && this.exits[r][c]) ctx.drawImage(this.sprites.obstacle('exit'), c * s, r * s, s, s);
       }
@@ -1028,11 +1132,25 @@ export class Renderer {
     ctx.globalAlpha = 1;
     if (glows) this.drawGlows(ctx, hintWave);
 
+    const Mt = FEEL.match;
     for (const d of this.dying) {
-      const p = Math.max(0, d.t / FEEL.match.popTime);
-      const sc = d.t < 0 ? 1 : (1 + 0.35 * Math.sin(Math.min(1, p) * Math.PI)) * Math.max(0, 1 - p * p);
-      if (sc <= 0.01) continue;
-      ctx.globalAlpha = d.t < 0 ? 1 : Math.max(0, 1 - p * 0.4);
+      let sc = 1;
+      let alpha = 1;
+      if (d.t > 0) {
+        if (d.pullTo) {
+          const q = Math.min(1, d.t / FEEL.merge.pullTime);
+          sc = 1 - 0.45 * q;
+          alpha = 1 - 0.3 * q;
+        } else if (d.t < Mt.swellTime) {
+          sc = 1 + (Mt.swell - 1) * ease.quadOut(d.t / Mt.swellTime);
+        } else {
+          const q = Math.min(1, (d.t - Mt.swellTime) / Mt.popTime);
+          sc = Mt.swell * (1 - q) * (1 - q);
+          alpha = 1 - q;
+        }
+      }
+      if (sc <= 0.01 || alpha <= 0.01) continue;
+      ctx.globalAlpha = alpha;
       this.drawPiece(ctx, d.color, d.special, d.item, (d.x + 0.5) * s, (d.y + 0.5) * s, sc, sc, 0, box);
     }
     ctx.globalAlpha = 1;
@@ -1040,9 +1158,9 @@ export class Renderer {
     for (let r = 0; r < b.rows; r++) {
       for (let c = 0; c < b.cols; c++) {
         const hp = this.ob.box[r][c];
-        if (hp > 0) ctx.drawImage(this.sprites.obstacle(this.ob.chest[r][c] ? 'chest' : 'box', hp), c * s, r * s, s, s);
+        if (hp > 0) this.drawCell(ctx, this.sprites.obstacle(this.ob.chest[r][c] ? 'chest' : 'box', hp), r, c);
         const ice = this.ob.ice[r][c];
-        if (ice > 0) ctx.drawImage(this.sprites.obstacle('ice', ice), c * s, r * s, s, s);
+        if (ice > 0) this.drawCell(ctx, this.sprites.obstacle('ice', ice), r, c);
       }
     }
 
