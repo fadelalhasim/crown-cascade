@@ -22,6 +22,8 @@ export interface PlayHooks {
   collect?(e: Extract<MoveEvent, { type: 'collect' }>): void;
   /** Playback was skipped: everything left was applied at once. */
   skipped?(rest: MoveEvent[]): void;
+  /** A tile became a bonus special ([index] counts up). */
+  convert?(index: number): void;
 }
 
 /** One tile on screen. Positions are in cells (fractional while moving). */
@@ -159,7 +161,7 @@ export class Renderer {
   /** Floating score numbers (board space, cells). */
   private floats: { x: number; y: number; text: string; color: string; size: number; t: number }[] = [];
   /** Current praise text (one at a time). */
-  private praiseNow: { tier: number; t: number; tilt: number } | null = null;
+  private praiseNow: { text: string; fill: string; stroke: string; size: number; hold: number; t: number; tilt: number } | null = null;
   /** Highest praise tier shown during the current move, and when each tier was last shown. */
   private moveTier = -1;
   private praisedAt: number[] = [];
@@ -523,6 +525,7 @@ export class Renderer {
           const v = this.tiles.get(t.id);
           if (!v) return;
           this.tweens.delayCall(i * FEEL.bonus.convertGap, () => {
+            hooks.convert?.(i);
             v.special = t.special;
             v.scale = 0.4;
             this.tweens.to(v, 'scale', 1, 0.25, { ease: ease.backOut });
@@ -888,7 +891,7 @@ export class Renderer {
     }
     if (this.praiseNow) {
       this.praiseNow.t += dt;
-      if (this.praiseNow.t > FEEL.praise.enter + FEEL.praise.hold + 0.25) this.praiseNow = null;
+      if (this.praiseNow.t > FEEL.praise.enter + this.praiseNow.hold + 0.25) this.praiseNow = null;
     }
   }
 
@@ -1369,8 +1372,30 @@ export class Renderer {
     if (this.time - last < FEEL.praise.repeatGap && tier < 4) return;
     this.moveTier = tier;
     this.praisedAt[tier] = this.time;
-    this.praiseNow = { tier, t: 0, tilt: (Math.random() < 0.5 ? -1 : 1) * FEEL.praise.tilt };
+    const T = FEEL.praise.tiers[tier];
+    this.praiseNow = { ...T, hold: FEEL.praise.hold, t: 0, tilt: (Math.random() < 0.5 ? -1 : 1) * FEEL.praise.tilt };
     this.sfx?.praise(tier);
+  }
+
+  /** Big centered text (e.g. "Level complete!"), same entrance as praise. */
+  bigText(text: string, fill: string, stroke: string, size: number, hold: number): void {
+    this.praiseNow = { text, fill, stroke, size, hold, t: 0, tilt: -FEEL.praise.tilt };
+  }
+
+  /** Sparkle bursts all over the board. */
+  celebrate(): void {
+    const b = this.board;
+    if (!b) return;
+    const colors = ['#ffe27a', '#ffffff', '#7dff9a', '#ff9ad8', '#9ae6ff'];
+    for (let k = 0; k < 7; k++) {
+      const x = 0.5 + Math.random() * (b.cols - 1);
+      const y = 0.5 + Math.random() * (b.rows - 1);
+      this.tweens.delayCall(k * 0.09, () => {
+        this.emit.sparkles(x, y, colors[k % colors.length], 10, 4);
+        this.emit.ring(x, y, 1.4, colors[k % colors.length], 0.4, 0.8);
+      });
+    }
+    this.camera.punch(0.025);
   }
 
   private addFloat(x: number, y: number, text: string, color: string, size: number, delay: number): void {
@@ -1461,11 +1486,10 @@ export class Renderer {
     const pr = this.praiseNow;
     if (!pr) return;
     const P = FEEL.praise;
-    const tier = P.tiers[pr.tier];
     const b = this.board!;
     const s = this.cell;
     const inP = Math.min(1, pr.t / P.enter);
-    const out = Math.max(0, (pr.t - P.enter - P.hold) / 0.25);
+    const out = Math.max(0, (pr.t - P.enter - pr.hold) / 0.25);
     const scale = ease.backOut(inP) * (1 + out * 0.3);
     ctx.save();
     ctx.translate((b.cols * s) / 2, (b.rows * s) * 0.42);
@@ -1475,7 +1499,7 @@ export class Renderer {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
     ctx.shadowBlur = s * 0.3;
     ctx.shadowOffsetY = s * 0.08;
-    this.drawText(ctx, tier.text, 0, 0, s * tier.size, tier.fill, tier.stroke);
+    this.drawText(ctx, pr.text, 0, 0, s * pr.size, pr.fill, pr.stroke);
     ctx.restore();
     ctx.globalAlpha = 1;
   }

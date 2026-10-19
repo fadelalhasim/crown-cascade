@@ -14,6 +14,8 @@ export interface GameUI {
   win(g: Game, stars: number): void;
   /** A treasure chest opened: [coins] found inside. */
   chest(coins: number): void;
+  /** The win bonus starts (true) or ends (false): show or hide "tap to skip". */
+  bonus?(on: boolean): void;
   /** Goal items counted by a pass or collect: [before] are the counts shown until now. */
   goalFx?(g: Game, e: Extract<MoveEvent, { type: 'pass' | 'collect' }>, before: number[]): void;
   lose(g: Game): void;
@@ -269,18 +271,26 @@ export class Game {
     const bonus = resolveBonus(this.board, left);
     // The final score is known now; playback (or skipping it) only shows it.
     this.score += left * BONUS_PER_MOVE + bonus.gain;
+    // "Level complete!" with a burst, then the bonus.
+    this.view.bigText('اكتمل المستوى!', '#ffe27a', '#b5650d', 1.3, FEEL.bonus.bannerTime);
+    this.view.celebrate();
+    this.sfx.goalDone();
+    await this.view.wait(FEEL.bonus.bannerTime);
     if (bonus.events.length) {
-      if (left > 0) {
-        this.ui.banner('مكافأة الحركات!');
-        await this.view.wait(0.8);
-        this.moves = 0;
-        this.ui.hud(this);
-      }
       this.inBonus = true;
+      this.ui.bonus?.(true);
       this.shownScore += left * BONUS_PER_MOVE;
-      await this.view.play(bonus.events, this.hooks());
+      const hooks = this.hooks();
+      // Each leftover move visibly becomes a special: the counter ticks down.
+      hooks.convert = (i) => {
+        this.moves = Math.max(0, left - i - 1);
+        this.ui.hud(this);
+      };
+      await this.view.play(bonus.events, hooks);
       this.inBonus = false;
+      this.ui.bonus?.(false);
     }
+    this.moves = 0;
     this.shownScore = this.score;
     if (this.disposed) return;
     this.sfx.win();

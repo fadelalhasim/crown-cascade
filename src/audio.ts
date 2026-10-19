@@ -463,6 +463,13 @@ export class Sfx {
     [7, 4, 0, -5].forEach((s, i) => this.tone(note(s - 12), 0.4, { type: 'sine', vol: 0.1, delay: i * 0.22, verb: 0.4 }));
   }
 
+  /** A soft firework pop (win screen). */
+  firework(): void {
+    if (!this.allow('firework', 0.4)) return;
+    this.noise(0.05, { vol: 0.08, freq: 2500, filter: 'highpass' });
+    this.noise(0.35, { vol: 0.06, freq: 4000, to: 900, filter: 'bandpass', q: 1, delay: 0.04, verb: 0.5 });
+  }
+
   click(): void {
     if (!this.allow('click', 0.05)) return;
     this.tone(820 * vary(0.03), 0.05, { type: 'triangle', vol: 0.06 });

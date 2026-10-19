@@ -151,6 +151,7 @@ let onModalClose: (() => void) | null = null;
 
 function openModal(html: string, buttons: ModalButton[]): HTMLElement {
   const panel = $('panel');
+  panel.className = 'panel';
   panel.innerHTML = html;
   const row = document.createElement('div');
   row.className = 'modal-actions';
@@ -431,6 +432,70 @@ function startLevel(def: LevelDef, boosters: BoosterKind[]): void {
 
 let goalEls: { item: HTMLElement; count: HTMLElement }[] = [];
 
+/**
+ * The win screen's timeline: stars drop in with an impact and rising pitch,
+ * the score rolls up, fireworks pop, and coins fly into the coin total while
+ * it rolls up. Buttons fade in last (CSS).
+ */
+function winSequence(panel: HTMLElement, stars: number, score: number, coins: number): void {
+  const W = FEEL.win;
+  const alive = () => panel.isConnected && !$('modal').classList.contains('hidden') && panel.classList.contains('win');
+  const center = (el: Element): [number, number] => {
+    const r = el.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  };
+  sfx.buzz(60);
+  const starEls = panel.querySelectorAll('.win-stars i.on');
+  starEls.forEach((el, i) => {
+    // Matches the CSS drop (0.45s + i * 0.38s, impact near the end of 0.5s).
+    setTimeout(() => {
+      if (!alive()) return;
+      sfx.star(i);
+      settings.vibrate(20 + i * 10);
+      bump(el as HTMLElement, 'hit');
+      const [x, y] = center(el);
+      overlay.burst(x, y, ['#ffe27a', '#ffffff', '#ffb347'], 16 + i * 6, 240, 0.6, 200);
+    }, (0.45 + i * W.starGap + W.starDrop * 0.7) * 1000);
+  });
+  // Score rolls up.
+  const scoreEl = panel.querySelector('.win-score') as HTMLElement;
+  const t0 = performance.now();
+  const roll = setInterval(() => {
+    if (!alive()) return clearInterval(roll);
+    const p = Math.min(1, (performance.now() - t0) / 900);
+    scoreEl.textContent = String(Math.round(score * (1 - Math.pow(1 - p, 3))));
+    if (p >= 1) clearInterval(roll);
+  }, 30);
+  // Fireworks.
+  const colors = [['#ff9ad8', '#ffffff'], ['#9ae6ff', '#ffffff'], ['#ffe27a', '#ffb347'], ['#7dff9a', '#ffffff']];
+  for (let k = 0; k < W.fireworks; k++) {
+    setTimeout(() => {
+      if (!alive()) return;
+      overlay.burst(innerWidth * (0.15 + Math.random() * 0.7), innerHeight * (0.1 + Math.random() * 0.3), colors[k % colors.length], 34, 260, 1.1, 120);
+      sfx.firework();
+    }, 500 + stars * 380 + k * 330);
+  }
+  // Coins fly from the reward into the total, which rolls up as they land.
+  const from = panel.querySelector('.coin-reward');
+  const totalEl = panel.querySelector('.coin-total b') as HTMLElement | null;
+  if (!from || !totalEl || coins <= 0) return;
+  const start = save.coins - coins;
+  const n = Math.min(W.coinFly, coins);
+  let landed = 0;
+  setTimeout(() => {
+    if (!alive()) return;
+    const coin = renderer.sprites.particle('coin', '#ffcf3a');
+    for (let k = 0; k < n; k++) {
+      overlay.fly(coin, center(from), center(totalEl), 26, 20, k * 0.07, () => {
+        landed++;
+        totalEl.textContent = String(start + Math.round((coins * landed) / n));
+        sfx.coin();
+        bump(totalEl.parentElement as HTMLElement);
+      });
+    }
+  }, (0.6 + stars * W.starGap) * 1000);
+}
+
 /** Restarts a one-shot CSS animation class on an element. */
 function bump(el: HTMLElement, cls = 'bump'): void {
   el.classList.remove(cls);
@@ -528,6 +593,9 @@ const ui: GameUI = {
     if (g !== game) return;
     flyGoals(g, e, before);
   },
+  bonus(on) {
+    $('skip-hint').classList.toggle('hidden', !on);
+  },
   chest(coins) {
     save.coins += coins;
     store(save);
@@ -546,23 +614,27 @@ const ui: GameUI = {
     store(save);
     const starRow = [1, 2, 3].map((i) => `<i class="${i <= stars ? 'on' : ''}" style="--i: ${i - 1}">★</i>`).join('');
     const gained = Math.max(0, stars - best);
-    openModal(
-      `<h2>أحسنت!</h2><div class="win-stars">${starRow}</div><p class="sub">النقاط: ${g.score}</p>` +
-        `<div class="rewards">${gained ? `<span>⭐ ${gained}+</span>` : ''}<span>🪙 ${coins}+</span></div>` +
+    const panel = openModal(
+      `<h2>أحسنت!</h2><div class="win-stars">${starRow}</div><p class="sub">النقاط: <b class="win-score">0</b></p>` +
+        `<div class="rewards">${gained ? `<span>⭐ ${gained}+</span>` : ''}<span class="coin-reward">🪙 ${coins}+</span></div>` +
+        `<div class="coin-total">🪙 <b>${save.coins - coins}</b></div>` +
         `<p class="sub small">النجوم حسب الحركات المتبقية عند إنهاء الأهداف</p>`,
       [{ label: 'متابعة', cls: 'green big', onClick: () => (closeModal(), show('home')) }],
     );
-    // The stars land one by one.
-    for (let i = 0; i < stars; i++) setTimeout(() => sfx.star(i), 450 + i * 380);
-    sfx.buzz(60);
+    panel.classList.add('win');
+    winSequence(panel, stars, g.score, coins);
   },
   lose(g) {
     if (g !== game) return;
-    const panel = openModal(`<h2>نفدت الحركات!</h2><p class="sub">بقي عليك:</p><div class="goal-preview"></div>`, [
+    const afford = save.coins >= ECONOMY.extraMovesPrice;
+    const panel = openModal(
+      `<div class="big-emoji calm">⏳</div><h2>نفدت الحركات</h2><p class="sub">كنت قريب! بقي عليك:</p><div class="goal-preview"></div>` +
+        `<p class="sub small">${afford ? `${ECONOMY.extraMoves} حركات إضافية مقابل 🪙 ${ECONOMY.extraMovesPrice} — معك 🪙 ${save.coins}` : `معك 🪙 ${save.coins} فقط، والحركات الإضافية بـ 🪙 ${ECONOMY.extraMovesPrice}`}</p>`,
+      [
       {
-        label: `+${ECONOMY.extraMoves} حركات (🪙 ${ECONOMY.extraMovesPrice})`,
+        label: `+${ECONOMY.extraMoves} حركات · 🪙 ${ECONOMY.extraMovesPrice}`,
         cls: 'green',
-        disabled: save.coins < ECONOMY.extraMovesPrice,
+        disabled: !afford,
         onClick: () => {
           save.coins -= ECONOMY.extraMovesPrice;
           store(save);
@@ -570,8 +642,9 @@ const ui: GameUI = {
           g.addMoves(ECONOMY.extraMoves);
         },
       },
-      { label: 'استسلام (تخسر روحاً)', cls: 'red', onClick: () => (abandonLevel(), closeModal(), show('home')) },
+      { label: 'استسلام (تخسر روحاً)', cls: 'gray', onClick: () => (abandonLevel(), closeModal(), show('home')) },
     ]);
+    panel.classList.add('lose');
     const preview = panel.querySelector('.goal-preview')!;
     for (const goal of g.board.goals) {
       if (goal.remaining > 0) preview.append(goalItem(goal.type, goal.color, goal.remaining, 40).item);
@@ -757,6 +830,7 @@ $('tasks-btn').onclick = () => (sfx.click(), openTasks());
 $('area-prev').onclick = () => browseArea(-1);
 $('area-next').onclick = () => browseArea(1);
 $('lives-pill').onclick = () => (sfx.click(), noLives());
+$('skip-hint').onclick = () => game?.onTap([0, 0]);
 $('settings-btn').onclick = () => (sfx.click(), openSettings());
 $('mute').onclick = () => {
   save.muted = sfx.muted = !save.muted;

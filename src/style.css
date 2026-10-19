@@ -686,3 +686,92 @@ small {
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------- win / lose */
+
+.skip-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  padding: 6px 16px;
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  border-radius: 20px;
+  background: rgba(20, 20, 70, 0.55);
+  color: #fff;
+  font: 18px 'Lalezar', sans-serif;
+  cursor: pointer;
+  animation: blink 1.2s ease-in-out infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.55;
+  }
+}
+.panel.win .modal-actions {
+  animation: fade-up 0.4s ease-out backwards;
+  animation-delay: 1.9s;
+}
+.panel.win h2 {
+  animation: title-in 0.5s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+@keyframes title-in {
+  from {
+    transform: scale(0.3) rotate(-8deg);
+    opacity: 0;
+  }
+}
+@keyframes fade-up {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+}
+.win-stars i.hit {
+  animation: star-hit 0.3s ease-out;
+}
+@keyframes star-hit {
+  40% {
+    transform: scale(1.35);
+    filter: brightness(1.6) drop-shadow(0 0 10px #ffe27a);
+  }
+}
+.coin-total {
+  display: inline-block;
+  margin: 2px 0 4px;
+  padding: 4px 16px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.25);
+  font-size: 24px;
+}
+/* Losing is calm: a slow fade, no overshoot. */
+.panel.lose {
+  animation: calm-in 0.5s ease-out;
+}
+@keyframes calm-in {
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+}
+.panel.lose .goal-preview .goal {
+  animation: soft-pulse 2.2s ease-in-out infinite;
+}
+@keyframes soft-pulse {
+  50% {
+    transform: scale(1.06);
+  }
+}
+.big-emoji.calm {
+  font-size: 48px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skip-hint,
+  .panel.win h2,
+  .panel.win .modal-actions,
+  .panel.lose,
+  .panel.lose .goal-preview .goal,
+  .win-stars i.hit {
+    animation: none;
+  }
+}
