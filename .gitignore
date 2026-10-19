@@ -1,0 +1,7 @@
+node_modules
+dist
+.claude/
+crown_cascade/build/
+crown_cascade/.dart_tool/
+crown_cascade/android/.gradle/
+*.log

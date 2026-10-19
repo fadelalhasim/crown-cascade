@@ -1,0 +1,690 @@
+import './style.css';
+import { goalTotal, type GoalSpec, type LevelDef, type Special } from './board';
+import { Sfx } from './audio';
+import { AREAS, areaDone, areaSvg, currentArea } from './castle';
+import { ECONOMY, IN_LEVEL, PRE_LEVEL, coinsForStars, type BoosterKind } from './economy';
+import { Game, type GameUI, type TargetBooster } from './game';
+import { getLevel } from './levels';
+import { fillLives, formatCountdown, lives, loseLife, nextLifeIn } from './lives';
+import { Renderer, drawBox, drawCarpet, drawChest, drawGrass, drawIce, drawTile } from './render';
+import { load, starsAvailable, store } from './save';
+
+const $ = (id: string) => document.getElementById(id)!;
+
+const save = load();
+const sfx = new Sfx();
+sfx.muted = save.muted;
+const canvas = $('board') as HTMLCanvasElement;
+const renderer = new Renderer(canvas);
+let game: Game | null = null;
+
+const now = () => Date.now();
+
+const BOOSTER_INFO: Record<BoosterKind, { icon: string; name: string; hint: string }> = {
+  rocket: { icon: '🚀', name: 'صاروخ', hint: 'اختره قبل المستوى فيظهر صاروخ على اللوحة من البداية' },
+  bomb: { icon: '💣', name: 'قنبلة', hint: 'اختره قبل المستوى فتظهر قنبلة على اللوحة من البداية' },
+  light: { icon: '🌈', name: 'كرة الضوء', hint: 'اختره قبل المستوى فتظهر كرة ضوء تنظّف لوناً كاملاً' },
+  hammer: { icon: '🔨', name: 'المطرقة', hint: 'اضغط على أي مربع لتحطيمه (أو تكسير طبقة من عائق)' },
+  arrow: { icon: '↔️', name: 'السهم', hint: 'اضغط على صف لتنظيفه بالكامل' },
+  cannon: { icon: '↕️', name: 'المدفع', hint: 'اضغط على عمود لتنظيفه بالكامل' },
+  shuffle: { icon: '🔀', name: 'الخلط', hint: 'يعيد ترتيب القطع على اللوحة' },
+};
+
+/** Pre-level boosters become these board specials. */
+const PRE_SPECIAL: Partial<Record<BoosterKind, () => Special>> = {
+  rocket: () => (Math.random() < 0.5 ? 'rocketH' : 'rocketV'),
+  bomb: () => 'bomb',
+  light: () => 'light',
+};
+
+const unlocked = (b: BoosterKind) => save.level >= ECONOMY.boosters[b].unlockLevel;
+
+// ------------------------------------------------------------------ screens
+
+type Screen = 'home' | 'map' | 'play';
+
+function show(screen: Screen): void {
+  for (const s of ['home', 'map', 'play'] as const) {
+    const el = $(s);
+    const was = !el.classList.contains('hidden');
+    el.classList.toggle('hidden', s !== screen);
+    // Replay the entrance animation on every switch.
+    if (s === screen && !was) {
+      el.classList.remove('enter');
+      void el.offsetWidth;
+      el.classList.add('enter');
+    }
+  }
+  sfx.music(screen === 'play' ? 'play' : 'home');
+  $('topbar').classList.toggle('hidden', screen === 'play');
+  if (screen !== 'play') {
+    if (game) game.disposed = true;
+    game = null;
+  }
+  if (screen === 'home') renderHome();
+  if (screen === 'map') renderMap();
+  if (screen !== 'play') setTimeout(showTips, 400);
+}
+
+function renderTopbar(): void {
+  const n = lives(save, now());
+  const next = nextLifeIn(save, now());
+  $('lives').textContent = String(n);
+  $('lives-timer').textContent = next === null ? 'ممتلئة' : formatCountdown(next);
+  $('coins').textContent = String(save.coins);
+  $('stars').textContent = String(starsAvailable(save));
+  $('mute').textContent = save.muted ? '🔇' : '🔊';
+}
+
+/** The area shown on the home screen; finished areas can be revisited. */
+let viewArea = -1;
+
+function renderHome(fresh?: string): void {
+  renderTopbar();
+  const done = new Set(save.tasks);
+  const cur = currentArea(done);
+  if (viewArea < 0 || viewArea > cur || fresh) viewArea = cur;
+  const area = AREAS[viewArea];
+  $('castle').innerHTML = areaSvg(area, done, fresh);
+  $('area-name').textContent = `${area.icon} ${area.name}${areaDone(area, done) ? ' ✓' : ''}`;
+  ($('area-prev') as HTMLButtonElement).disabled = viewArea === 0;
+  ($('area-next') as HTMLButtonElement).disabled = viewArea >= cur;
+  $('play-btn').textContent = `المستوى ${save.level}`;
+  const tasks = AREAS[cur].tasks;
+  $('tasks-progress').textContent = `${tasks.filter((t) => done.has(t.id)).length}/${tasks.length}`;
+}
+
+function browseArea(step: number): void {
+  const next = viewArea + step;
+  if (next < 0 || next > currentArea(new Set(save.tasks))) return;
+  sfx.click();
+  viewArea = next;
+  renderHome();
+}
+
+/** The level path: 3 stars under each level, the current one glowing. */
+function renderMap(): void {
+  renderTopbar();
+  const path = $('map-path');
+  path.innerHTML = '';
+  const last = Math.max(20, save.level + 5);
+  // Level 1 at the bottom, like climbing a path.
+  for (let id = last; id >= 1; id--) {
+    const node = document.createElement('button');
+    const open = id <= save.level;
+    node.className = `map-node ${open ? 'open' : 'locked'} ${id === save.level ? 'current' : ''}`;
+    node.style.setProperty('--x', `${Math.sin(id * 0.9) * 32}%`);
+    const stars = save.levelStars[id] ?? 0;
+    node.innerHTML = `<span class="num">${open ? id : '🔒'}</span><span class="node-stars">${[1, 2, 3]
+      .map((i) => `<i class="${i <= stars ? 'on' : ''}">★</i>`)
+      .join('')}</span>`;
+    node.onclick = () => {
+      sfx.click();
+      if (open) preLevel(id);
+    };
+    path.append(node);
+  }
+  requestAnimationFrame(() => path.querySelector('.current')?.scrollIntoView({ block: 'center' }));
+}
+
+// ------------------------------------------------------------------ modal
+
+interface ModalButton {
+  label: string;
+  cls?: string;
+  disabled?: boolean;
+  onClick: () => void;
+}
+
+let onModalClose: (() => void) | null = null;
+
+function openModal(html: string, buttons: ModalButton[]): HTMLElement {
+  const panel = $('panel');
+  panel.innerHTML = html;
+  const row = document.createElement('div');
+  row.className = 'modal-actions';
+  for (const b of buttons) {
+    const el = document.createElement('button');
+    el.className = `btn ${b.cls ?? 'gold'}`;
+    el.textContent = b.label;
+    el.disabled = !!b.disabled;
+    el.onclick = () => {
+      sfx.click();
+      b.onClick();
+    };
+    row.append(el);
+  }
+  panel.append(row);
+  // Restart the pop-in animation for every modal.
+  panel.style.animation = 'none';
+  void panel.offsetWidth;
+  panel.style.animation = '';
+  $('modal').classList.remove('hidden');
+  return panel;
+}
+
+function closeModal(): void {
+  $('modal').classList.add('hidden');
+  const next = onModalClose;
+  onModalClose = null;
+  next?.();
+}
+
+// ------------------------------------------------------------------ goals
+
+type GoalKind = GoalSpec['type'];
+
+function goalIcon(kind: GoalKind, color: number, size: number): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  c.width = c.height = Math.round(size * dpr);
+  c.style.width = c.style.height = `${size}px`;
+  const ctx = c.getContext('2d')!;
+  ctx.scale(dpr, dpr);
+  if (kind === 'color') drawTile(ctx, color, 'none', size / 2, size / 2, size * 1.05, 0);
+  else if (kind === 'box') drawBox(ctx, 0, 0, size, 1);
+  else if (kind === 'grass') drawGrass(ctx, 0, 0, size);
+  else if (kind === 'carpet') drawCarpet(ctx, 0, 0, size);
+  else drawTile(ctx, 0, 'none', size / 2, size / 2, size * 1.05, 0, true);
+  return c;
+}
+
+function goalItem(kind: GoalKind, color: number, count: number, size: number): { item: HTMLElement; count: HTMLElement } {
+  const item = document.createElement('div');
+  item.className = 'goal';
+  const label = document.createElement('b');
+  label.textContent = String(count);
+  item.append(goalIcon(kind, color, size), label);
+  return { item, count: label };
+}
+
+// ------------------------------------------------------------------ first-time tips
+
+/** Explains each booster once, the first time it is available. */
+function showTips(): void {
+  if (!$('modal').classList.contains('hidden') || game) return;
+  const next = (Object.keys(BOOSTER_INFO) as BoosterKind[]).find((b) => unlocked(b) && !save.seenTips.includes(b));
+  if (!next) return;
+  const info = BOOSTER_INFO[next];
+  openModal(
+    `<div class="big-emoji">${info.icon}</div><h2>معزز جديد: ${info.name}</h2><p class="sub">${info.hint}</p><p class="sub">حصلت على ${save.boosters[next]} مجاناً!</p>`,
+    [
+      {
+        label: 'رائع!',
+        cls: 'green',
+        onClick: () => {
+          save.seenTips.push(next);
+          store(save);
+          onModalClose = showTips; // the next one, if any
+          closeModal();
+        },
+      },
+    ],
+  );
+}
+
+// ------------------------------------------------------------------ lives
+
+function noLives(then?: () => void): void {
+  const next = nextLifeIn(save, now());
+  const n = lives(save, now());
+  openModal(
+    `<div class="big-emoji">💔</div><h2>${n > 0 ? `الأرواح: ${n}` : 'لا توجد أرواح!'}</h2>` +
+      (next !== null ? `<p class="sub">روح جديدة بعد ${formatCountdown(next)}</p>` : ''),
+    [
+      {
+        label: `املأ الأرواح (🪙 ${ECONOMY.refillLivesPrice})`,
+        cls: 'green',
+        disabled: save.coins < ECONOMY.refillLivesPrice || n >= ECONOMY.maxLives,
+        onClick: () => {
+          save.coins -= ECONOMY.refillLivesPrice;
+          fillLives(save);
+          store(save);
+          renderTopbar();
+          closeModal();
+          then?.();
+        },
+      },
+      { label: 'لاحقاً', cls: 'gray', onClick: closeModal },
+    ],
+  );
+}
+
+// ------------------------------------------------------------------ level flow
+
+/** Each obstacle, by layout char, explained the first time a level has it. */
+const OBSTACLE_INFO: { ch: string; name: string; text: string; draw: (ctx: CanvasRenderingContext2D, s: number) => void }[] = [
+  {
+    ch: 'i',
+    name: 'الجليد',
+    text: 'القطعة المجمّدة ما بتتحرك. طابق معها أو فجّر جنبها لتكسر الجليد.',
+    draw: (ctx, s) => (drawTile(ctx, 1, 'none', s / 2, s / 2, s, 0), drawIce(ctx, 0, 0, s)),
+  },
+  {
+    ch: 'I',
+    name: 'جليد مضاعف',
+    text: 'طبقتين جليد: بدها ضربتين قبل ما تتحرر القطعة.',
+    draw: (ctx, s) => (drawTile(ctx, 4, 'none', s / 2, s / 2, s, 0), drawIce(ctx, 0, 0, s, 2)),
+  },
+  {
+    ch: '*',
+    name: 'البيض الذهبي',
+    text: 'نزّل البيض لآخر اللوحة عند الأسهم الصفرا لتجمعه.',
+    draw: (ctx, s) => drawTile(ctx, 0, 'none', s / 2, s / 2, s, 0, true),
+  },
+  {
+    ch: 'c',
+    name: 'السجّاد الملكي',
+    text: 'أي مطابقة بتلمس السجّاد بتفرشه تحت كل قطعها. التفجير من فوق السجّاد بيفرشه كمان. غطّي العدد المطلوب!',
+    draw: (ctx, s) => (drawCarpet(ctx, 0, 0, s), drawTile(ctx, 3, 'none', s / 2, s / 2, s * 0.9, 0)),
+  },
+  {
+    ch: 't',
+    name: 'صندوق الكنز',
+    text: 'بدّه 3 ضربات من جنبه. لما ينفتح بتاخد عملات!',
+    draw: (ctx, s) => drawChest(ctx, 0, 0, s, 3),
+  },
+];
+
+/** Shows the explanation of each obstacle the level has that the player hasn't seen, then [then]. */
+function obstacleTips(def: LevelDef, then: () => void): void {
+  const chars = def.layout.join('');
+  const info = OBSTACLE_INFO.find((o) => chars.includes(o.ch) && !save.seenObstacles.includes(o.ch));
+  if (!info) return then();
+  const panel = openModal(`<div class="tip-icon"></div><h2>عائق جديد: ${info.name}</h2><p class="sub">${info.text}</p>`, [
+    {
+      label: 'فهمت!',
+      cls: 'green',
+      onClick: () => {
+        save.seenObstacles.push(info.ch);
+        store(save);
+        onModalClose = () => obstacleTips(def, then);
+        closeModal();
+      },
+    },
+  ]);
+  const size = 72;
+  const c = document.createElement('canvas');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  c.width = c.height = Math.round(size * dpr);
+  c.style.width = c.style.height = `${size}px`;
+  const ctx = c.getContext('2d')!;
+  ctx.scale(dpr, dpr);
+  info.draw(ctx, size);
+  panel.querySelector('.tip-icon')!.append(c);
+}
+
+function preLevel(id: number): void {
+  if (lives(save, now()) <= 0) {
+    noLives(() => preLevel(id));
+    return;
+  }
+  const def = getLevel(id);
+  if (OBSTACLE_INFO.some((o) => def.layout.join('').includes(o.ch) && !save.seenObstacles.includes(o.ch))) {
+    obstacleTips(def, () => preLevel(id));
+    return;
+  }
+  const picked = new Set<BoosterKind>();
+  const panel = openModal(
+    `<h2>المستوى ${def.id}</h2><p class="sub">اجمع الأهداف قبل نفاد الحركات</p><div class="goal-preview"></div>` +
+      `<p class="sub">${def.moves} حركة</p><p class="sub small">معززات قبل البدء</p><div class="pre-boosters"></div>`,
+    [
+      { label: 'العب!', cls: 'green big', onClick: () => (closeModal(), startLevel(def, [...picked])) },
+      { label: 'رجوع', cls: 'gray', onClick: closeModal },
+    ],
+  );
+  const preview = panel.querySelector('.goal-preview')!;
+  for (const g of def.goals) preview.append(goalItem(g.type, g.type === 'color' ? g.color : -1, goalTotal(def, g), 48).item);
+  const slots = panel.querySelector('.pre-boosters')!;
+  for (const b of PRE_LEVEL) {
+    const btn = boosterButton(b);
+    btn.onclick = () => {
+      sfx.click();
+      if (!unlocked(b)) return flashLocked(btn, b);
+      if (save.boosters[b] <= 0) return buyBooster(b, () => preLevel(id));
+      if (picked.has(b)) picked.delete(b);
+      else picked.add(b);
+      btn.classList.toggle('active', picked.has(b));
+    };
+    slots.append(btn);
+  }
+}
+
+function startLevel(def: LevelDef, boosters: BoosterKind[]): void {
+  for (const b of boosters) save.boosters[b] = Math.max(0, save.boosters[b] - 1);
+  save.activeLevel = def.id;
+  store(save);
+  show('play');
+  $('level-label').textContent = `المستوى ${def.id}`;
+  game = new Game(def, renderer, sfx, ui, boosters.map((b) => PRE_SPECIAL[b]!()));
+  const wrap = $('goals');
+  wrap.innerHTML = '';
+  goalEls = game.board.goals.map((g) => {
+    const el = goalItem(g.type, g.color, g.remaining, 34);
+    wrap.append(el.item);
+    return el;
+  });
+  buildBoosters();
+  ui.hud(game);
+  requestAnimationFrame(() => renderer.resize());
+}
+
+let goalEls: { item: HTMLElement; count: HTMLElement }[] = [];
+
+/** Leaving a level that isn't won costs a life. */
+function abandonLevel(): void {
+  loseLife(save, now());
+  save.activeLevel = null;
+  store(save);
+}
+
+const ui: GameUI = {
+  hud(g) {
+    if (g !== game) return;
+    const moves = $('moves');
+    moves.textContent = String(g.moves);
+    moves.classList.toggle('low', g.moves <= 5);
+    $('score').textContent = String(g.score);
+    g.board.goals.forEach((goal, i) => {
+      const el = goalEls[i];
+      if (!el) return;
+      const done = goal.remaining <= 0;
+      el.count.textContent = done ? '✓' : String(goal.remaining);
+      el.item.classList.toggle('done', done);
+    });
+    updateBoosters();
+  },
+  banner(text) {
+    const el = $('banner');
+    el.textContent = text;
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+  },
+  boosterUsed(kind) {
+    save.boosters[kind] = Math.max(0, save.boosters[kind] - 1);
+    store(save);
+    updateBoosters();
+  },
+  chest(coins) {
+    save.coins += coins;
+    store(save);
+    renderTopbar();
+    ui.banner(`صندوق كنز! 🪙 ${coins}+`);
+  },
+  win(g, stars) {
+    if (g !== game) return;
+    const id = g.def.id;
+    const best = save.levelStars[id] ?? 0;
+    save.levelStars[id] = Math.max(best, stars);
+    if (id === save.level) save.level++;
+    const coins = coinsForStars(stars);
+    save.coins += coins;
+    save.activeLevel = null;
+    store(save);
+    const starRow = [1, 2, 3].map((i) => `<i class="${i <= stars ? 'on' : ''}" style="--i: ${i - 1}">★</i>`).join('');
+    const gained = Math.max(0, stars - best);
+    openModal(
+      `<h2>أحسنت!</h2><div class="win-stars">${starRow}</div><p class="sub">النقاط: ${g.score}</p>` +
+        `<div class="rewards">${gained ? `<span>⭐ ${gained}+</span>` : ''}<span>🪙 ${coins}+</span></div>` +
+        `<p class="sub small">النجوم حسب الحركات المتبقية عند إنهاء الأهداف</p>`,
+      [{ label: 'متابعة', cls: 'green big', onClick: () => (closeModal(), show('home')) }],
+    );
+    // The stars land one by one.
+    for (let i = 0; i < stars; i++) setTimeout(() => sfx.star(i), 450 + i * 380);
+    sfx.buzz(60);
+  },
+  lose(g) {
+    if (g !== game) return;
+    const panel = openModal(`<h2>نفدت الحركات!</h2><p class="sub">بقي عليك:</p><div class="goal-preview"></div>`, [
+      {
+        label: `+${ECONOMY.extraMoves} حركات (🪙 ${ECONOMY.extraMovesPrice})`,
+        cls: 'green',
+        disabled: save.coins < ECONOMY.extraMovesPrice,
+        onClick: () => {
+          save.coins -= ECONOMY.extraMovesPrice;
+          store(save);
+          closeModal();
+          g.addMoves(ECONOMY.extraMoves);
+        },
+      },
+      { label: 'استسلام (تخسر روحاً)', cls: 'red', onClick: () => (abandonLevel(), closeModal(), show('home')) },
+    ]);
+    const preview = panel.querySelector('.goal-preview')!;
+    for (const goal of g.board.goals) {
+      if (goal.remaining > 0) preview.append(goalItem(goal.type, goal.color, goal.remaining, 40).item);
+    }
+  },
+};
+
+// ------------------------------------------------------------------ boosters
+
+function boosterButton(kind: BoosterKind): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.className = 'booster';
+  btn.dataset.kind = kind;
+  btn.title = BOOSTER_INFO[kind].name;
+  btn.innerHTML = `<span>${BOOSTER_INFO[kind].icon}</span><span class="b-count"></span>`;
+  paintBooster(btn);
+  return btn;
+}
+
+function paintBooster(btn: HTMLButtonElement): void {
+  const kind = btn.dataset.kind as BoosterKind;
+  const open = unlocked(kind);
+  const count = save.boosters[kind];
+  btn.classList.toggle('locked', !open);
+  btn.querySelector('.b-count')!.textContent = !open ? '🔒' : count > 0 ? String(count) : '+';
+}
+
+function flashLocked(btn: HTMLElement, kind: BoosterKind): void {
+  ui.banner(`يُفتح في المستوى ${ECONOMY.boosters[kind].unlockLevel}`);
+  btn.classList.remove('shake');
+  void btn.offsetWidth;
+  btn.classList.add('shake');
+}
+
+function buyBooster(kind: BoosterKind, after: () => void): void {
+  const info = BOOSTER_INFO[kind];
+  const cfg = ECONOMY.boosters[kind];
+  openModal(
+    `<div class="big-emoji">${info.icon}</div><h2>${info.name}</h2><p class="sub">${info.hint}</p><p class="sub">احصل على ${cfg.pack} مقابل 🪙 ${cfg.price}</p>`,
+    [
+      {
+        label: 'شراء',
+        cls: 'green',
+        disabled: save.coins < cfg.price,
+        onClick: () => {
+          save.coins -= cfg.price;
+          save.boosters[kind] += cfg.pack;
+          store(save);
+          closeModal();
+          after();
+        },
+      },
+      { label: 'إلغاء', cls: 'gray', onClick: () => (closeModal(), after()) },
+    ],
+  );
+}
+
+function buildBoosters(): void {
+  const bar = $('boosters');
+  bar.innerHTML = '';
+  for (const kind of IN_LEVEL) {
+    const btn = boosterButton(kind);
+    btn.onclick = () => onBooster(kind, btn);
+    bar.append(btn);
+  }
+}
+
+function updateBoosters(): void {
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('#boosters .booster')) {
+    paintBooster(btn);
+    btn.classList.toggle('active', !!game && game.mode === btn.dataset.kind);
+  }
+}
+
+function onBooster(kind: BoosterKind, btn: HTMLButtonElement): void {
+  const g = game;
+  if (!g || g.busy || g.ended) return;
+  sfx.click();
+  if (!unlocked(kind)) return flashLocked(btn, kind);
+  if (save.boosters[kind] <= 0) return buyBooster(kind, updateBoosters);
+  if (kind === 'shuffle') {
+    ui.boosterUsed(kind);
+    void g.shuffleBooster();
+    return;
+  }
+  g.toggleMode(kind as TargetBooster);
+  if (g.mode) ui.banner(BOOSTER_INFO[kind].hint);
+  updateBoosters();
+}
+
+// ------------------------------------------------------------------ castle tasks
+
+function openTasks(): void {
+  const done = new Set(save.tasks);
+  const stars = starsAvailable(save);
+  const area = AREAS[currentArea(done)];
+  const rows = area.tasks.map((t) => {
+    const action = done.has(t.id)
+      ? '<b>✓</b>'
+      : `<button class="btn small ${stars >= t.cost ? 'gold' : 'gray'}" data-task="${t.id}" ${stars < t.cost ? 'disabled' : ''}>⭐ ${t.cost}</button>`;
+    return `<li class="${done.has(t.id) ? 'done' : ''}"><span>${t.icon} ${t.name}</span>${action}</li>`;
+  }).join('');
+  const panel = openModal(
+    `<h2>مهام ${area.name}</h2><p class="sub">لديك ⭐ ${stars} — حتى 3 نجوم لكل مستوى</p><ul class="tasks">${rows}</ul>`,
+    [{ label: 'إغلاق', cls: 'purple', onClick: closeModal }],
+  );
+  panel.querySelectorAll<HTMLButtonElement>('[data-task]').forEach((btn) => {
+    btn.onclick = () => {
+      const task = area.tasks.find((t) => t.id === btn.dataset.task)!;
+      if (starsAvailable(save) < task.cost || save.tasks.includes(task.id)) return;
+      save.starsSpent += task.cost;
+      save.tasks.push(task.id);
+      store(save);
+      sfx.build();
+      closeModal();
+      renderHome(task.id);
+      if (areaDone(area, new Set(save.tasks))) {
+        const next = AREAS[AREAS.indexOf(area) + 1];
+        setTimeout(() => {
+          sfx.win();
+          if (next) {
+            openModal(
+              `<div class="big-emoji">${area.icon}</div><h2>اكتملت ${area.name}!</h2>` +
+                `<p class="sub">انفتحت منطقة جديدة: ${next.icon} ${next.name}</p>`,
+              [{ label: 'يلا نرمّمها!', cls: 'green', onClick: () => (closeModal(), (viewArea = -1), renderHome()) }],
+            );
+          } else {
+            openModal('<div class="big-emoji">👑</div><h2>اكتملت المملكة كلها!</h2><p class="sub">تابع اللعب لجمع المزيد من النجوم</p>', [
+              { label: 'رائع', cls: 'green', onClick: closeModal },
+            ]);
+          }
+        }, 1000);
+      }
+    };
+  });
+}
+
+// ------------------------------------------------------------------ input
+
+let press: { cell: [number, number]; x: number; y: number; swiped: boolean } | null = null;
+
+canvas.addEventListener('pointerdown', (e) => {
+  const cell = renderer.cellAt(e.clientX, e.clientY);
+  if (!cell || !game) return;
+  press = { cell, x: e.clientX, y: e.clientY, swiped: false };
+  canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!press || press.swiped || !game) return;
+  const dx = e.clientX - press.x;
+  const dy = e.clientY - press.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < renderer.cell * 0.35) return;
+  press.swiped = true;
+  const [r, c] = press.cell;
+  const to: [number, number] = Math.abs(dx) > Math.abs(dy) ? [r, c + Math.sign(dx)] : [r + Math.sign(dy), c];
+  game.onSwipe(press.cell, to);
+});
+
+const endPress = () => {
+  if (press && !press.swiped && game) game.onTap(press.cell);
+  press = null;
+};
+canvas.addEventListener('pointerup', endPress);
+canvas.addEventListener('pointercancel', () => (press = null));
+
+document.addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
+window.addEventListener('resize', () => renderer.resize());
+
+$('play-btn').onclick = () => (sfx.click(), preLevel(save.level));
+$('map-btn').onclick = () => (sfx.click(), show('map'));
+$('map-back').onclick = () => (sfx.click(), show('home'));
+$('tasks-btn').onclick = () => (sfx.click(), openTasks());
+$('area-prev').onclick = () => browseArea(-1);
+$('area-next').onclick = () => browseArea(1);
+$('lives-pill').onclick = () => (sfx.click(), noLives());
+$('mute').onclick = () => {
+  save.muted = sfx.muted = !save.muted;
+  store(save);
+  renderTopbar();
+};
+$('pause').onclick = () => {
+  sfx.click();
+  openModal('<h2>متوقف مؤقتاً</h2>', [
+    { label: 'متابعة', cls: 'green', onClick: closeModal },
+    {
+      label: save.muted ? 'تشغيل الصوت' : 'كتم الصوت',
+      cls: 'purple',
+      onClick: () => {
+        save.muted = sfx.muted = !save.muted;
+        store(save);
+        closeModal();
+      },
+    },
+    {
+      label: 'الخروج (تخسر روحاً)',
+      cls: 'red',
+      onClick: () => {
+        if (game && !game.ended) abandonLevel();
+        closeModal();
+        show('home');
+      },
+    },
+  ]);
+};
+
+// Lives refill while the page is open (the count itself comes from saved times).
+setInterval(() => {
+  if (!game) renderTopbar();
+}, 1000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') store(save);
+});
+
+// ------------------------------------------------------------------ loop
+
+let last = performance.now();
+function loop(time: number): void {
+  const dt = Math.min(0.05, (time - last) / 1000);
+  last = time;
+  if (game) {
+    game.update(dt);
+    renderer.frame(dt);
+  }
+  requestAnimationFrame(loop);
+}
+
+// A level still marked as being played means the page closed mid-level.
+const abandoned = save.activeLevel;
+if (abandoned !== null) abandonLevel();
+show('home');
+if (abandoned !== null) {
+  openModal(`<div class="big-emoji">💔</div><h2>خسرت روحاً</h2><p class="sub">خرجت من المستوى ${abandoned} قبل إنهائه.</p>`, [
+    { label: 'حسناً', cls: 'green', onClick: closeModal },
+  ]);
+  onModalClose = showTips;
+}
+requestAnimationFrame(loop);

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#2d3fa6" />
+    <title>Crown Cascade</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lalezar&display=swap" />
+  </head>
+  <body>
+    <div id="app">
+      <header id="topbar" class="topbar">
+        <button id="lives-pill" class="pill lives">
+          <span>❤️</span><b id="lives">5</b><small id="lives-timer">ممتلئة</small>
+        </button>
+        <div class="pill"><span>🪙</span><b id="coins">0</b></div>
+        <div class="pill"><span>⭐</span><b id="stars">0</b></div>
+        <button id="mute" class="icon-btn" aria-label="الصوت">🔊</button>
+      </header>
+
+      <section id="home" class="screen with-topbar">
+        <h1 class="logo">Crown <span>Cascade</span></h1>
+        <div class="area-head">
+          <button id="area-prev" class="icon-btn" aria-label="المنطقة السابقة">›</button>
+          <h2 id="area-name" class="area-name"></h2>
+          <button id="area-next" class="icon-btn" aria-label="المنطقة التالية">‹</button>
+        </div>
+        <div id="castle" class="castle"></div>
+        <div class="home-actions">
+          <button id="tasks-btn" class="btn purple">المهام <small id="tasks-progress"></small></button>
+          <button id="map-btn" class="btn gold">الخريطة 🗺️</button>
+        </div>
+        <button id="play-btn" class="btn green big wide">المستوى 1</button>
+      </section>
+
+      <section id="map" class="screen with-topbar hidden">
+        <div class="map-head">
+          <button id="map-back" class="icon-btn" aria-label="رجوع">➜</button>
+          <h2 class="map-title">خريطة المستويات</h2>
+        </div>
+        <div id="map-scroll" class="map-scroll"><div id="map-path" class="map-path"></div></div>
+      </section>
+
+      <section id="play" class="screen hidden">
+        <header class="hud">
+          <button id="pause" class="icon-btn" aria-label="إيقاف مؤقت">⏸</button>
+          <div class="hud-box hud-goals">
+            <div class="hud-label" id="level-label">المستوى</div>
+            <div id="goals" class="goals"></div>
+          </div>
+          <div class="hud-box hud-moves">
+            <div class="hud-label">الحركات</div>
+            <b id="moves">0</b>
+          </div>
+        </header>
+        <div class="score-row"><span>النقاط</span><b id="score">0</b></div>
+        <div id="board-wrap">
+          <canvas id="board"></canvas>
+          <div id="banner" class="banner"></div>
+        </div>
+        <footer id="boosters" class="boosters"></footer>
+      </section>
+
+      <div id="modal" class="modal hidden"><div id="panel" class="panel"></div></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

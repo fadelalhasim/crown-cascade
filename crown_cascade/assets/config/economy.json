@@ -1,0 +1,17 @@
+{
+  "maxLives": 5,
+  "lifeRefillMinutes": 30,
+  "startingCoins": 300,
+  "winCoins": [40, 60, 100],
+  "extraMoves": 5,
+  "extraMovesPrice": 100,
+  "refillLivesPrice": 150,
+  "boosters": {
+    "rocket":  { "price": 120, "pack": 3, "unlockLevel": 4,  "starting": 2 },
+    "bomb":    { "price": 150, "pack": 3, "unlockLevel": 6,  "starting": 2 },
+    "hammer":  { "price": 150, "pack": 3, "unlockLevel": 7,  "starting": 2 },
+    "arrow":   { "price": 180, "pack": 3, "unlockLevel": 9,  "starting": 2 },
+    "rainbow": { "price": 250, "pack": 2, "unlockLevel": 11, "starting": 1 },
+    "shuffle": { "price": 100, "pack": 3, "unlockLevel": 13, "starting": 1 }
+  }
+}
