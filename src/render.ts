@@ -5,7 +5,7 @@ import { Camera } from './feel/camera';
 import { Clock } from './feel/clock';
 import { backOut, ease } from './feel/ease';
 import { out as sp, stepSpring, type SpringParams } from './feel/spring';
-import { vary } from './feel/vary';
+import { hash01, vary } from './feel/vary';
 import { FEEL } from './feel/feelConfig';
 import { Emitters } from './feel/emitters';
 import { Particles, type Emit } from './feel/particles';
@@ -117,6 +117,14 @@ const MARGIN = 0.75; // cells of canvas around the board for shake, zoom and deb
 
 /** Light-ball beam colors (precomputed so no color strings are built per frame). */
 const BEAM_COLORS = Array.from({ length: 8 }, (_, k) => `hsl(${(k * 47) % 360}, 100%, 75%)`);
+
+/** Scratch slot for idle details: dx, dy, scale, rotation (no allocation per tile). */
+const IDLE = [0, 0, 1, 0];
+
+/** A tile color's pop style. */
+function popStyle(color: number): (typeof FEEL.tiles.pop)[number] {
+  return FEEL.tiles.pop[((color % 6) + 6) % 6];
+}
 
 /** How big a combo feels. */
 function comboTier(kind: Act['kind']): keyof typeof FEEL.combos {
@@ -994,10 +1002,21 @@ export class Renderer {
     }
   }
 
+  /** Stereo position of a column: -0.3 (left) … +0.3 (right). */
+  panOf(c: number): number {
+    const cols = this.board?.cols ?? 1;
+    return cols > 1 ? ((c / (cols - 1)) * 2 - 1) * 0.3 : 0;
+  }
+
   private passSounds(ev: ClearEvents, cascade: number): void {
     const sfx = this.sfx;
     if (!sfx) return;
-    if (ev.groups) sfx.match(cascade, Math.round(ev.cleared.length / ev.groups));
+    if (ev.groups) {
+      // Each tile type in the match adds its own voice on a chord tone.
+      const colors: number[] = [];
+      for (const cl of ev.cleared) if (cl.special === 'none' && cl.color >= 0 && !colors.includes(cl.color)) colors.push(cl.color);
+      sfx.match(cascade, Math.round(ev.cleared.length / ev.groups), colors, this.panOf(ev.cleared[0]?.c ?? 0));
+    }
     for (const a of ev.acts.slice(0, 8)) {
       const d = a.delay ?? 0;
       switch (a.kind) {
@@ -1818,10 +1837,141 @@ export class Renderer {
       this.emit.sparkles(x, y, sw.light, 1);
       return;
     }
-    this.emit.shards(x, y, sw.main, sw.dark);
-    this.emit.sparkles(x, y, sw.light);
-    this.emit.flash(x, y, 0.7, '#ffffff', FEEL.match.flashTime, 0.6);
-    this.emit.ring(x, y, FEEL.match.ringRadius, sw.light, FEEL.match.ringTime, 0.55);
+    if (settings.motion === 'A') {
+      this.emit.shards(x, y, sw.main, sw.dark);
+      this.emit.sparkles(x, y, sw.light);
+      this.emit.flash(x, y, 0.7, '#ffffff', FEEL.match.flashTime, 0.6);
+      this.emit.ring(x, y, FEEL.match.ringRadius, sw.light, FEEL.match.ringTime, 0.55);
+      return;
+    }
+    // Each tile type pops in its own way (same strength for all).
+    switch (popStyle(d.color)) {
+      case 'puff':
+        this.emit.puff(x, y, sw.main, sw.light);
+        break;
+      case 'splash':
+        this.emit.splash(x, y, sw.main, sw.light);
+        break;
+      case 'spin':
+        this.emit.spinBurst(x, y, sw.main, sw.dark);
+        break;
+      case 'sparkle':
+        this.emit.dissolve(x, y, sw.main, sw.light);
+        break;
+      case 'shatter':
+        this.emit.shatter(x, y, sw.main, sw.dark);
+        break;
+      case 'split':
+        this.emit.petals(x, y, sw.main, sw.light);
+        break;
+    }
+    this.emit.flash(x, y, 0.55, '#ffffff', FEEL.match.flashTime, 0.45);
+  }
+
+  /**
+   * The tile's own pop shape after the swell (q: 0 → 1). Returns true when
+   * it drew the tile itself.
+   */
+  private drawPop(ctx: Ctx, d: Dying, q: number, box: number): boolean {
+    const s = this.cell;
+    const px = (d.x + 0.5) * s;
+    const py = (d.y + 0.5) * s;
+    const Mt = FEEL.match;
+    const fade = 1 - q;
+    switch (popStyle(d.color)) {
+      case 'puff': {
+        // Inflates and fades, like a soft balloon.
+        const k = Mt.swell * (1 + 0.35 * ease.quadOut(q));
+        ctx.globalAlpha = fade * fade;
+        this.drawPiece(ctx, d.color, 'none', false, px, py, k, k, 0, box);
+        return true;
+      }
+      case 'splash': {
+        // Flattens like a drop hitting the floor.
+        ctx.globalAlpha = fade;
+        this.drawPiece(ctx, d.color, 'none', false, px, py + q * s * 0.15, Mt.swell * (1 + 0.5 * q), Mt.swell * (1 - 0.85 * q), 0, box);
+        return true;
+      }
+      case 'spin': {
+        const k = Mt.swell * fade;
+        ctx.globalAlpha = fade;
+        this.drawPiece(ctx, d.color, 'none', false, px, py, k, k, q * 9, box);
+        return true;
+      }
+      case 'sparkle': {
+        // Flickers as it dissolves.
+        const k = Mt.swell * (1 - 0.6 * q);
+        ctx.globalAlpha = fade * (0.6 + 0.4 * Math.sin(q * 40));
+        this.drawPiece(ctx, d.color, 'none', false, px, py, k, k, 0, box);
+        return true;
+      }
+      case 'shatter': {
+        // Gone almost at once: crisp.
+        if (q > 0.35) return true;
+        const k = Mt.swell * (1 + 0.15 * q);
+        ctx.globalAlpha = 1 - q / 0.35;
+        this.drawPiece(ctx, d.color, 'none', false, px, py, k, k, 0, box);
+        return true;
+      }
+      case 'split': {
+        // Two halves slide apart and tumble.
+        const img = this.sprites.piece(d.color, 'none');
+        const w = box * Mt.swell;
+        const half = img.width / 2;
+        const off = q * s * 0.35;
+        ctx.globalAlpha = fade;
+        for (const side of [-1, 1]) {
+          ctx.save();
+          ctx.translate(px + side * off, py + q * q * s * 0.3);
+          ctx.rotate(side * q * 0.8);
+          ctx.drawImage(img, side < 0 ? 0 : half, 0, half, img.height, side < 0 ? -w / 2 : 0, -w / 2, w / 2, w);
+          ctx.restore();
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * A rare, small idle detail per tile type (each tile on its own phase):
+   * heart beats, drop bobs, leaf sways, star twinkles, gem glints, flower turns.
+   * Returns [dx, dy, scale, rotation] adjustments.
+   */
+  private idleDetail(v: TileView): void {
+    IDLE[0] = IDLE[1] = IDLE[3] = 0;
+    IDLE[2] = 1;
+    if (settings.motion === 'A' || settings.reducedMotion || v.special !== 'none' || v.item || v.falling) return;
+    const T = FEEL.tiles;
+    const period = T.idleEvery * vary(0.25, v.id, 6);
+    const t = (this.time + hash01(v.id, 7) * period) % period;
+    if (t > T.idleTime) return;
+    const q = t / T.idleTime;
+    const env = Math.sin(q * Math.PI); // in and out
+    switch (T.idle[((v.color % 6) + 6) % 6]) {
+      case 'beat':
+        IDLE[2] = 1 + 0.06 * env * Math.abs(Math.sin(q * Math.PI * 4));
+        break;
+      case 'bob':
+        IDLE[1] = -0.05 * env * Math.sin(q * Math.PI * 2);
+        break;
+      case 'sway':
+        IDLE[3] = 0.12 * env * Math.sin(q * Math.PI * 3);
+        break;
+      case 'twinkle':
+        IDLE[2] = 1 + 0.04 * env;
+        IDLE[3] = 0.25 * env;
+        break;
+      case 'glint':
+        if (q < 0.05 && v.shine <= 0) {
+          v.shine = 1;
+          this.tweens.to(v, 'shine', 0, FEEL.idle.shineTime, { ease: ease.linear });
+        }
+        break;
+      case 'turn':
+        IDLE[3] = 0.4 * ease.sineInOut(q) * env;
+        break;
+    }
   }
 
   /** Obstacle wobble decay and carpet unrolling. */
@@ -1968,6 +2118,10 @@ export class Renderer {
         }
       }
       if (v.special !== 'none' && !v.item) sc *= 1 + I.breathe * Math.sin(this.time * I.breatheSpeed + v.id * 1.7);
+      this.idleDetail(v);
+      sc *= IDLE[2];
+      nx += IDLE[0];
+      ny += IDLE[1];
       if (v.enter < 1) sc *= refillScale + (1 - refillScale) * v.enter;
       const alpha = v.alpha * (v.enter < 1 ? v.enter : 1);
       if (sc <= 0.01 || alpha <= 0.01) continue;
@@ -1975,8 +2129,8 @@ export class Renderer {
       // Squash keeps the tile's bottom on the floor.
       const py = (v.y + v.oy + v.jy + ny + 0.5) * s + (1 - v.sy) * s * 0.4;
       ctx.globalAlpha = alpha;
-      if (v.special === 'propeller' || v.special === 'light') ctx.drawImage(shadow, px - s / 2, py + s * 0.3, s, s * 0.3);
-      this.drawPiece(ctx, v.color, v.special, v.item, px, py, sc * v.sx, sc * v.sy, v.rot, box, true);
+      if (v.special === 'propeller' || v.special === 'light' || v.rot + IDLE[3] !== 0) ctx.drawImage(shadow, px - s / 2, py + s * 0.3, s, s * 0.3);
+      this.drawPiece(ctx, v.color, v.special, v.item, px, py, sc * v.sx, sc * v.sy, v.rot + IDLE[3], box, true);
       if (v.press > 0.01 || v.shine > 0.01 || v.special !== 'none') glows++;
     }
     ctx.globalAlpha = 1;
@@ -2004,6 +2158,7 @@ export class Renderer {
           const q = Math.min(1, (d.t - Mt.swellTime) / Mt.popTime);
           sc = Mt.swell * (1 - q) * (1 - q);
           alpha = 1 - q;
+          if (settings.motion === 'B' && !d.item && !d.blast && this.drawPop(ctx, d, q, box)) continue;
         }
       }
       if (sc <= 0.01 || alpha <= 0.01) continue;

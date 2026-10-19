@@ -151,6 +151,22 @@ export const FEEL = {
     nudge: 0.09,
   },
 
+  /**
+   * Tile personalities by color index (0 heart, 1 drop, 2 leaf, 3 star,
+   * 4 gem, 5 flower): how each pops (all within ~220 ms), its idle detail,
+   * and the scale degree its pop sound sits on (so mixed matches form a chord).
+   */
+  tiles: {
+    pop: ['puff', 'splash', 'spin', 'sparkle', 'shatter', 'split'] as const,
+    idle: ['beat', 'bob', 'sway', 'twinkle', 'glint', 'turn'] as const,
+    /** Pop sound: chord tone (scale steps above the cascade note) and timbre. */
+    chordStep: [0, 2, 4, 1, 3, 5],
+    timbre: ['soft', 'drip', 'pluck', 'bell', 'glass', 'chime'] as const,
+    /** Seconds between idle details per tile (each tile is phase-shifted). */
+    idleEvery: 5.5,
+    idleTime: 0.7,
+  },
+
   match: {
     /** Pre-pop swell and its time. */
     swell: 1.2,

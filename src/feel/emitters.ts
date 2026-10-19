@@ -138,6 +138,97 @@ export class Emitters {
     }
   }
 
+  // ----------------------------------------------------------- tile personalities
+
+  /** Heart: a soft puff of round, slow, floaty bits. */
+  puff(x: number, y: number, color: string, light: string): void {
+    for (let k = this.n(9); k > 0; k--) {
+      const e = this.reset(x, y, k % 2 ? color : light, 'circle');
+      this.radial(e, 0.8, 2.6, 0.8);
+      e.life = 0.38 + Math.random() * 0.2;
+      e.size = 0.2 + Math.random() * 0.14;
+      e.endSize = 1.6;
+      e.gravity = -2;
+      e.drag = 3.5;
+      e.alpha = 0.75;
+      this.p.emit(e);
+    }
+  }
+
+  /** Drop: droplets fly up and fall, plus a flat ripple. */
+  splash(x: number, y: number, color: string, light: string): void {
+    for (let k = this.n(9); k > 0; k--) {
+      const e = this.reset(x + (Math.random() - 0.5) * 0.3, y, k % 3 ? color : light, 'circle');
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+      const sp = 3 + Math.random() * 4;
+      e.vx = Math.cos(a) * sp;
+      e.vy = Math.sin(a) * sp;
+      e.life = 0.45 + Math.random() * 0.2;
+      e.size = 0.1 + Math.random() * 0.1;
+      e.endSize = 0.5;
+      e.gravity = 26;
+      e.stretch = 0.25;
+      this.p.emit(e);
+    }
+    this.ring(x, y + 0.2, 0.6, light, 0.25, 0.6);
+  }
+
+  /** Leaf: a spinning burst of leaves. */
+  spinBurst(x: number, y: number, color: string, dark: string): void {
+    for (let k = this.n(7); k > 0; k--) {
+      const e = this.reset(x, y, k % 2 ? color : dark, 'leaf');
+      const a = (k / 7) * Math.PI * 2;
+      e.vx = Math.cos(a) * 4 + Math.sin(a) * 2;
+      e.vy = Math.sin(a) * 4 - Math.cos(a) * 2 - 1.5;
+      e.life = 0.5 + Math.random() * 0.2;
+      e.size = 0.18;
+      e.endSize = 0.6;
+      e.gravity = 8;
+      e.drag = 2;
+      e.spin = 14 * (k % 2 ? 1 : -1);
+      this.p.emit(e);
+    }
+  }
+
+  /** Star: dissolves into twinkling sparkles that drift up. */
+  dissolve(x: number, y: number, color: string, light: string): void {
+    for (let k = this.n(12); k > 0; k--) {
+      const e = this.reset(x + (Math.random() - 0.5) * 0.6, y + (Math.random() - 0.5) * 0.6, k % 3 ? light : color, 'star');
+      e.vx = (Math.random() - 0.5) * 1.6;
+      e.vy = -0.8 - Math.random() * 1.8;
+      e.life = 0.45 + Math.random() * 0.3;
+      e.size = 0.1 + Math.random() * 0.12;
+      e.endSize = 0;
+      e.gravity = -1;
+      e.drag = 1.5;
+      e.spin = (Math.random() - 0.5) * 10;
+      e.add = true;
+      e.delay = Math.random() * 0.08;
+      this.p.emit(e);
+    }
+  }
+
+  /** Gem: crisp, fast shards. */
+  shatter(x: number, y: number, color: string, dark: string): void {
+    this.shards(x, y, color, dark, 9, 1.45);
+    this.sparks(x, y, '#ffffff', 3, 6);
+  }
+
+  /** Flower: petals scatter (the tile itself splits in two halves in the renderer). */
+  petals(x: number, y: number, color: string, light: string): void {
+    for (let k = this.n(8); k > 0; k--) {
+      const e = this.reset(x, y, k % 2 ? color : light, 'leaf');
+      this.radial(e, 1.5, 3.5, 1.2);
+      e.life = 0.55 + Math.random() * 0.25;
+      e.size = 0.15 + Math.random() * 0.05;
+      e.endSize = 0.7;
+      e.gravity = 5;
+      e.drag = 2.4;
+      e.spin = (Math.random() - 0.5) * 12;
+      this.p.emit(e);
+    }
+  }
+
   // ----------------------------------------------------------- obstacles
 
   /** Wood crate: splinters and a dust puff. */

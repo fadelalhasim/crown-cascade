@@ -16,6 +16,10 @@ import { VoiceLimiter } from './voices';
  */
 
 const note = (semitones: number) => 523.25 * Math.pow(2, semitones / 12);
+/** The game's one scale: C major pentatonic (semitones from C5, two octaves). */
+const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31, 33, 36];
+/** Each tile type's chord tone (scale steps above the current note). */
+const TILE_CHORD = [0, 2, 4, 1, 3, 5];
 /** Small random variation so repeats don't sound robotic. */
 const vary = (amount = 0.04) => 1 + (Math.random() * 2 - 1) * amount;
 
@@ -33,6 +37,7 @@ interface ToneOpts {
 }
 
 interface NoiseOpts {
+  pan?: number;
   vol?: number;
   freq?: number;
   to?: number;
@@ -275,7 +280,12 @@ export class Sfx {
     gain.gain.setValueAtTime(0.0001, t0);
     gain.gain.exponentialRampToValueAtTime(o.vol ?? 0.3, t0 + 0.005);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    const node = src.connect(filter).connect(gain);
+    let node: AudioNode = src.connect(filter).connect(gain);
+    if (o.pan) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = o.pan;
+      node = node.connect(p);
+    }
     node.connect(this.out(o.bus));
     if (o.verb && this.verbIn) {
       const send = ctx.createGain();
@@ -311,14 +321,52 @@ export class Sfx {
   }
 
   /** A match; pitch climbs a pentatonic scale with the cascade. */
-  match(cascade: number, size = 3): void {
+  match(cascade: number, size = 3, colors: number[] = [], pan = 0): void {
     if (!this.allow('match', 0.4)) return;
     const scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
     const f = note(scale[Math.min(cascade, scale.length - 1)]) * vary(0.02);
-    this.noise(0.03, { vol: 0.08, freq: 5000, filter: 'highpass' }); // attack
-    this.tone(f, 0.2, { type: 'triangle', vol: 0.15, verb: 0.2 }); // body
-    this.tone(f * 1.5, 0.26, { vol: 0.07, delay: 0.04, verb: 0.35 }); // tail
-    if (size >= 4) this.tone(f * 2, 0.22, { vol: 0.05, delay: 0.07, verb: 0.4 });
+    this.noise(0.03, { vol: 0.08, freq: 5000, filter: 'highpass', pan }); // attack
+    if (settings.audio === 'A' || !colors.length) {
+      this.tone(f, 0.2, { type: 'triangle', vol: 0.15, verb: 0.2, pan }); // body
+      this.tone(f * 1.5, 0.26, { vol: 0.07, delay: 0.04, verb: 0.35, pan }); // tail
+    } else {
+      // Every tile type has its own timbre on its own chord tone: mixed matches make a chord.
+      const base = scale.indexOf(scale[Math.min(cascade, scale.length - 1)]);
+      for (const color of colors.slice(0, 3)) {
+        const step = TILE_CHORD[((color % 6) + 6) % 6];
+        const fr = note(PENTA[Math.min(PENTA.length - 1, base + step)]) * vary(0.01);
+        this.tileVoice(((color % 6) + 6) % 6, fr, 0.11 / Math.sqrt(colors.length), pan);
+      }
+    }
+    if (size >= 4) this.tone(f * 2, 0.22, { vol: 0.05, delay: 0.07, verb: 0.4, pan });
+  }
+
+  /** One tile type's pop timbre at frequency [f]. */
+  private tileVoice(type: number, f: number, vol: number, pan: number): void {
+    switch (type) {
+      case 0: // heart: soft, round
+        this.tone(f, 0.24, { type: 'sine', vol, attack: 0.02, verb: 0.3, pan });
+        this.tone(f * 2, 0.12, { type: 'sine', vol: vol * 0.25, attack: 0.02, pan });
+        break;
+      case 1: // drop: a "plip" (pitch falls fast)
+        this.tone(f * 1.6, 0.12, { type: 'sine', vol, to: f * 0.9, verb: 0.35, pan });
+        break;
+      case 2: // leaf: pluck
+        this.tone(f, 0.16, { type: 'triangle', vol, verb: 0.2, pan });
+        this.noise(0.03, { vol: vol * 0.5, freq: 3000, filter: 'bandpass', q: 3, pan });
+        break;
+      case 3: // star: bell (inharmonic partial)
+        this.tone(f, 0.35, { type: 'sine', vol, verb: 0.45, pan });
+        this.tone(f * 2.76, 0.18, { type: 'sine', vol: vol * 0.35, verb: 0.45, pan });
+        break;
+      case 4: // gem: glassy
+        this.tone(f * 2, 0.2, { type: 'sine', vol: vol * 0.8, verb: 0.5, pan });
+        this.tone(f * 4.2, 0.1, { type: 'sine', vol: vol * 0.25, pan });
+        break;
+      default: // flower: chime
+        this.tone(f, 0.26, { type: 'triangle', vol: vol * 0.8, verb: 0.35, pan });
+        this.tone(f * 2, 0.2, { type: 'sine', vol: vol * 0.4, delay: 0.015, verb: 0.35, pan });
+    }
   }
 
   /** A tile landing; [strength] 0-1 grows with the fall. */
