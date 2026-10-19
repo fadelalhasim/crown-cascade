@@ -53,6 +53,36 @@ describe('presentation', () => {
     }
   });
 
+  it('presentation variation is deterministic: the same moves get the same fall timings', async () => {
+    const record = async (): Promise<string[]> => {
+      const canvas = installFakeDom();
+      const view = new Renderer(canvas);
+      const log: string[] = [];
+      const raw = view as unknown as { startFall: (v: { id: number; wait: number; grav: number }, c: number, r: number, w: number) => void };
+      const orig = raw.startFall.bind(view);
+      raw.startFall = (v, c, r, w) => {
+        orig(v, c, r, w);
+        log.push(`${v.id}:${c},${r}:${v.wait.toFixed(5)}:${v.grav.toFixed(5)}`);
+      };
+      const b = new Board(getLevel(12), new Rng(77));
+      view.setBoard(b);
+      const rng = new Rng(5);
+      for (let move = 0; move < 8; move++) {
+        const list = swaps(b);
+        if (!list.length) break;
+        const [a, to] = list[rng.int(list.length)];
+        await playOut(view, view.play(resolveSwap(b, a, to)!.events));
+      }
+      return log;
+    };
+    const first = await record();
+    const second = await record();
+    expect(first.length).toBeGreaterThan(50);
+    expect(second).toEqual(first);
+    // And it really varies: not every tile falls with the same gravity.
+    expect(new Set(first.map((l) => l.split(':')[3])).size).toBeGreaterThan(10);
+  });
+
   it('the only banner is "Level complete!" after the goals are done', async () => {
     const canvas = installFakeDom();
     const view = new Renderer(canvas);
