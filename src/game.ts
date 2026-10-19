@@ -257,7 +257,7 @@ export class Game {
       return;
     }
     if (!this.board.findMove()) {
-      this.ui.banner('لا حركات… خلط!');
+      this.view.shuffleCue();
       await this.view.wait(0.6);
       const events = resolveShuffle(this.board).events;
       this.score += this.gainOf(events);

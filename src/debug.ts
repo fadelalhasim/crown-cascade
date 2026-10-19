@@ -166,7 +166,7 @@ export function initDebug(d: DebugDeps): void {
 
   // ---------------------------------------------------------------- toggles
   const tg = section('Feel features');
-  const toggles: (keyof typeof settings.feature)[] = ['shake', 'hitStop', 'particles', 'praise'];
+  const toggles: (keyof typeof settings.feature)[] = ['shake', 'hitStop', 'particles'];
   for (const key of toggles) {
     const b = button(tg, '', () => {
       settings.feature[key] = !settings.feature[key];

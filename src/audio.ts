@@ -427,12 +427,6 @@ export class Sfx {
 
   // ------------------------------------------------------------ feedback
 
-  /** Praise text; higher tiers get brighter chords. */
-  praise(tier: number): void {
-    if (!this.allow('praise', 0.4)) return;
-    [0, 4, 7, 12, 16].slice(0, tier + 2).forEach((s, i) => this.tone(note(s + 12), 0.25, { type: 'triangle', vol: 0.06, delay: i * 0.05, verb: 0.35 }));
-  }
-
   /** A goal item reaching its slot. */
   goalTick(): void {
     if (!this.allow('goalTick', 0.06)) return;

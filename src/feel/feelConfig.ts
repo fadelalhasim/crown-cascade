@@ -213,21 +213,10 @@ export const FEEL = {
     maxIntensity: 1.6,
   },
 
-  praise: {
-    /** Tiers from good to unstoppable: text, fill, outline and size (cells). */
-    tiers: [
-      { text: 'جيد!', fill: '#ffffff', stroke: '#2d3fa6', size: 1.0 },
-      { text: 'رائع!', fill: '#ffe27a', stroke: '#b5650d', size: 1.15 },
-      { text: 'مذهل!', fill: '#7dff9a', stroke: '#16752c', size: 1.3 },
-      { text: 'خرافي!', fill: '#ff9ad8', stroke: '#8a1d6a', size: 1.45 },
-      { text: 'لا يُوقَف!', fill: '#9ae6ff', stroke: '#0b4fa8', size: 1.6 },
-    ],
-    /** Seconds the text stays, entrance time and tilt (radians). */
-    hold: 0.9,
+  /** The only big text on the board: "Level complete!" (entrance time and tilt in radians). */
+  banner: {
     enter: 0.28,
     tilt: 0.12,
-    /** Minimum seconds before the same tier can repeat. */
-    repeatGap: 6,
   },
 
   score: {

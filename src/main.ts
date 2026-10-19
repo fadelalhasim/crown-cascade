@@ -648,7 +648,6 @@ const ui: GameUI = {
     save.coins += coins;
     store(save);
     renderTopbar();
-    ui.banner(`صندوق كنز! 🪙 ${coins}+`);
   },
   win(g, stars) {
     if (g !== game) return;

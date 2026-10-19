@@ -43,7 +43,7 @@ class Settings {
   music = 0.7;
   sfx = 1;
   /** Debug toggles to compare with and without each feel feature. */
-  feature = { shake: true, hitStop: true, particles: true, praise: true };
+  feature = { shake: true, hitStop: true, particles: true };
   /** Tier picked by auto-detection. */
   private autoTier: Quality = guessQuality();
   private listeners: (() => void)[] = [];

@@ -163,12 +163,11 @@ export class Renderer {
   playing = false;
   /** Floating score numbers (board space, cells). */
   private floats: { x: number; y: number; text: string; color: string; size: number; t: number }[] = [];
-  /** Current praise text (one at a time). */
-  private praiseNow: { text: string; fill: string; stroke: string; size: number; hold: number; t: number; tilt: number } | null = null;
-  /** Highest praise tier shown during the current move, and when each tier was last shown. */
-  private moveTier = -1;
-  private praisedAt: number[] = [];
-  /** Called when a combo lands (praise text, music duck). */
+  /** The "Level complete!" banner (the only words ever drawn on the board). */
+  private bannerNow: { text: string; fill: string; stroke: string; size: number; hold: number; t: number; tilt: number } | null = null;
+  /** How many banners were shown (tests check no words appear during play). */
+  bannersShown = 0;
+  /** Called when a combo lands (music duck). */
   onCombo: ((tier: keyof typeof FEEL.combos) => void) | null = null;
   /** The event being played (debug overlay). */
   current = "";
@@ -215,7 +214,7 @@ export class Renderer {
     this.dying = [];
     this.fx = [];
     this.floats = [];
-    this.praiseNow = null;
+    this.bannerNow = null;
     this.selected = null;
     this.hint = null;
     this.falling = 0;
@@ -446,7 +445,6 @@ export class Renderer {
   /** Plays a move's events in order. Resolves when the board is still again. */
   async play(events: MoveEvent[], hooks: PlayHooks = {}): Promise<void> {
     this.playing = true;
-    this.moveTier = -1;
     try {
       for (let i = 0; i < events.length; i++) {
         if (this.skipping) {
@@ -641,7 +639,6 @@ export class Renderer {
     // Each cascade is a little bigger than the last.
     const C = FEEL.cascade;
     this.emit.intensity = Math.min(C.maxIntensity, 1 + cascade * C.intensityStep);
-    if (cascade >= 2) this.praise(Math.min(4, cascade - 2));
     this.scoreFloats(ev, lead);
     const converts = new Map<number, { special: Special; at: number }>();
     for (const a of ev.acts) {
@@ -919,9 +916,9 @@ export class Renderer {
       }
       this.floats.length = k;
     }
-    if (this.praiseNow) {
-      this.praiseNow.t += dt;
-      if (this.praiseNow.t > FEEL.praise.enter + this.praiseNow.hold + 0.25) this.praiseNow = null;
+    if (this.bannerNow) {
+      this.bannerNow.t += dt;
+      if (this.bannerNow.t > FEEL.banner.enter + this.bannerNow.hold + 0.25) this.bannerNow = null;
     }
   }
 
@@ -1268,7 +1265,6 @@ export class Renderer {
       settings.vibrate(T.vibrate);
       this.emit.flash(a.c + 0.5, a.r + 0.5, 2.2, '#ffffff', 0.3, 1);
       this.sfx?.combo(tier);
-      this.praise({ small: 0, medium: 1, big: 2, huge: 3 }[tier]);
       this.onCombo?.(tier);
     });
   }
@@ -1387,24 +1383,35 @@ export class Renderer {
     });
   }
 
-  /**
-   * Praise text. Only climbs within a move (never shows a lower tier after
-   * a higher one), and a tier needs a few seconds before it repeats.
-   */
-  praise(tier: number): void {
-    if (!settings.feature.praise || tier <= this.moveTier) return;
-    const last = this.praisedAt[tier] ?? -99;
-    if (this.time - last < FEEL.praise.repeatGap && tier < 4) return;
-    this.moveTier = tier;
-    this.praisedAt[tier] = this.time;
-    const T = FEEL.praise.tiers[tier];
-    this.praiseNow = { ...T, hold: FEEL.praise.hold, t: 0, tilt: (Math.random() < 0.5 ? -1 : 1) * FEEL.praise.tilt };
-    this.sfx?.praise(tier);
+  /** Big centered text, used only for "Level complete!" after the goals are done. */
+  bigText(text: string, fill: string, stroke: string, size: number, hold: number): void {
+    this.bannersShown++;
+    this.bannerNow = { text, fill, stroke, size, hold, t: 0, tilt: -FEEL.banner.tilt };
   }
 
-  /** Big centered text (e.g. "Level complete!"), same entrance as praise. */
-  bigText(text: string, fill: string, stroke: string, size: number, hold: number): void {
-    this.praiseNow = { text, fill, stroke, size, hold, t: 0, tilt: -FEEL.praise.tilt };
+  /** The board ran out of moves: a wordless swirl before the shuffle. */
+  shuffleCue(): void {
+    const b = this.board;
+    if (!b) return;
+    this.addFx(0, 0.6, (ctx, p) => {
+      const s = this.cell;
+      const cx = (b.cols * s) / 2;
+      const cy = (b.rows * s) / 2;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = Math.sin(p * Math.PI) * 0.6;
+      ctx.strokeStyle = '#dff4ff';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = s * 0.14;
+      for (let k = 0; k < 3; k++) {
+        const a0 = p * 7 + (k * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, s * (1 + p * 2.2), a0, a0 + 1.4);
+        ctx.stroke();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+    });
+    this.sfx?.swap();
   }
 
   /** Sparkle bursts all over the board. */
@@ -1510,10 +1517,10 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
-  private drawPraise(ctx: Ctx): void {
-    const pr = this.praiseNow;
+  private drawBanner(ctx: Ctx): void {
+    const pr = this.bannerNow;
     if (!pr) return;
-    const P = FEEL.praise;
+    const P = FEEL.banner;
     const b = this.board!;
     const s = this.cell;
     const inP = Math.min(1, pr.t / P.enter);
@@ -1810,7 +1817,7 @@ export class Renderer {
     this.drawParticles(ctx, ma, mb, mc, md, me, mf);
 
     if (this.floats.length) this.drawFloats(ctx);
-    if (this.praiseNow) this.drawPraise(ctx);
+    if (this.bannerNow) this.drawBanner(ctx);
 
     if (this.flash > 0) {
       ctx.globalCompositeOperation = 'lighter';
