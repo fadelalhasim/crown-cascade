@@ -4,6 +4,8 @@ import type { Sfx } from './audio';
 import { Camera } from './feel/camera';
 import { Clock } from './feel/clock';
 import { backOut, ease } from './feel/ease';
+import { out as sp, stepSpring, type SpringParams } from './feel/spring';
+import { vary } from './feel/vary';
 import { FEEL } from './feel/feelConfig';
 import { Emitters } from './feel/emitters';
 import { Particles, type Emit } from './feel/particles';
@@ -60,6 +62,25 @@ class TileView {
   lift = 1;
   /** Refill entrance 0 → 1 (fade and scale in). */
   enter = 1;
+  /** Spring velocities for sx/sy (wobble after squash). */
+  svx = 0;
+  svy = 0;
+  wob = false;
+  /** Sympathetic jiggle offset (cells) and its velocity, sprung back to 0. */
+  jx = 0;
+  jy = 0;
+  jvx = 0;
+  jvy = 0;
+  jig = false;
+  /** Drag: target offset, offset velocities, and whether the offset is sprung. */
+  dragX = 0;
+  dragY = 0;
+  ovx = 0;
+  ovy = 0;
+  dragging = false;
+  offs = false;
+  /** Per-tile gravity multiplier (deterministic variation). */
+  grav = 1;
   [key: string]: unknown;
 }
 
@@ -175,7 +196,7 @@ export class Renderer {
   /** The tile under the finger. */
   private pressed: TileView | null = null;
   /** Running custom animations (swap arcs, nope shakes). */
-  private motions: { p: number; done: boolean; step: () => void }[] = [];
+  private motions: { p: number; done: boolean; step: (dt: number) => void }[] = [];
   private landTicks = 0;
   /** Per-cell obstacle wobble (1 → 0 after a hit) and carpet unroll (0 → 1). */
   private jolt: number[][] = [];
@@ -307,7 +328,9 @@ export class Renderer {
     v.falling = false;
     v.scale = v.sx = v.sy = v.alpha = 1;
     v.rot = v.ox = v.oy = v.shine = v.press = 0;
-    v.lift = v.enter = 1;
+    v.lift = v.enter = v.grav = 1;
+    v.svx = v.svy = v.jx = v.jy = v.jvx = v.jvy = v.dragX = v.dragY = v.ovx = v.ovy = 0;
+    v.wob = v.jig = v.dragging = v.offs = false;
     this.tiles.set(id, v);
     return v;
   }
@@ -331,7 +354,10 @@ export class Renderer {
     v.fx0 = v.x;
     v.fy0 = v.y;
     v.vy = 0;
-    v.wait = wait;
+    // Tiny deterministic differences so cascades never look robotic.
+    const B = settings.motion === 'B';
+    v.grav = B ? vary(0.08, v.id, c, r, 1) : 1;
+    v.wait = B ? wait * vary(0.1, v.id, c, r, 2) : wait;
   }
 
   private landed(v: TileView): void {
@@ -389,6 +415,15 @@ export class Renderer {
     this.tweens.kill(v, 'oy');
     // Rubber band: follows freely at first, then resists.
     const band = (d: number) => Math.sign(d) * max * (1 - Math.exp(-Math.abs(d) / max));
+    if (settings.motion === 'B') {
+      // Spring-smoothed follow (stepped in update) with a tilt into the drag.
+      const h = Math.abs(dx) >= Math.abs(dy);
+      v.dragX = h ? band(dx) : 0;
+      v.dragY = h ? 0 : band(dy);
+      v.dragging = true;
+      v.offs = true;
+      return;
+    }
     if (Math.abs(dx) >= Math.abs(dy)) {
       v.ox = band(dx);
       v.oy = 0;
@@ -406,6 +441,13 @@ export class Renderer {
     const t = FEEL.touch.releaseTime;
     this.tweens.kill(v, 'press');
     this.tweens.to(v, 'press', 0, t, { ease: ease.quadOut });
+    if (v.dragging || v.offs) {
+      // Springs back home with a little wobble.
+      v.dragging = false;
+      v.dragX = v.dragY = 0;
+      v.offs = true;
+      return;
+    }
     if (v.ox || v.oy) {
       this.tweens.to(v, 'ox', 0, t, { ease: ease.backOut });
       this.tweens.to(v, 'oy', 0, t, { ease: ease.backOut });
@@ -415,7 +457,7 @@ export class Renderer {
   /** Runs [step] every frame while p eases 0 → 1 over [dur]. */
   private motion(dur: number, curve: (t: number) => number, step: (p: number) => void): Promise<void> {
     return new Promise((done) => {
-      const m = { p: 0, done: false, step: () => step(m.p) };
+      const m = { p: 0, done: false, step: (_dt: number) => step(m.p) };
       this.motions.push(m);
       this.tweens.to(m, 'p', 1, dur, {
         ease: curve,
@@ -428,6 +470,66 @@ export class Renderer {
     });
   }
 
+  /**
+   * Sets a tile's shape (squash/stretch) and lets the settle spring bring it
+   * back to 1 with a soft wobble (Phase B). Phase A eased back instead.
+   */
+  private kick(v: TileView, sx: number, sy: number, params: SpringParams = FEEL.spring.settle): void {
+    this.tweens.kill(v, 'sx');
+    this.tweens.kill(v, 'sy');
+    v.sx = sx;
+    v.sy = sy;
+    if (settings.motion === 'A') {
+      this.tweens.to(v, 'sx', 1, FEEL.land.time, { ease: ease.backOut });
+      this.tweens.to(v, 'sy', 1, FEEL.land.time, { ease: ease.backOut });
+      return;
+    }
+    v.svx = v.svy = 0;
+    v.wob = true;
+    v.wobP = params;
+  }
+
+  /** Neighbors of a landed tile get a tiny sympathetic bump (secondary motion). */
+  private jiggleNeighbors(v: TileView, strength: number): void {
+    if (settings.motion === 'A' || settings.reducedMotion || !this.vm) return;
+    const r = v.ty;
+    const c = v.tx;
+    for (let k = 0; k < 4; k++) {
+      const rr = r + (k === 0 ? 1 : k === 1 ? -1 : 0);
+      const cc = c + (k === 2 ? 1 : k === 3 ? -1 : 0);
+      const id = this.vm.idAt(rr, cc);
+      const n = id === null ? undefined : this.tiles.get(id);
+      if (!n || n.falling) continue;
+      n.jvy += 0.55 * strength * vary(0.3, n.id, k, 3);
+      n.jvx += (cc - c) * 0.3 * strength;
+      n.jig = true;
+    }
+  }
+
+  /**
+   * Springs a numeric field to [target] (with an optional starting
+   * velocity) and resolves when it comes to rest.
+   */
+  private springField(obj: Record<string, unknown>, key: string, target: number, params: SpringParams, v0 = 0): Promise<void> {
+    return new Promise((done) => {
+      let vel = v0;
+      const m = {
+        p: 0,
+        done: false,
+        step: (dt: number) => {
+          const moving = stepSpring(obj[key] as number, vel, target, params, dt);
+          obj[key] = sp.x;
+          vel = sp.v;
+          if (!moving) {
+            m.done = true;
+            done();
+          }
+        },
+      };
+      this.motions.push(m);
+    });
+  }
+
   /** Takes a tile out of the player's hand, keeping where it is on screen. */
   private takeFromHand(v: TileView): void {
     if (this.pressed === v) this.pressed = null;
@@ -436,7 +538,9 @@ export class Renderer {
     this.tweens.kill(v, 'press');
     v.x += v.ox;
     v.y += v.oy;
-    v.ox = v.oy = 0;
+    v.ox = v.oy = v.ovx = v.ovy = v.dragX = v.dragY = 0;
+    v.dragging = v.offs = false;
+    v.rot = 0;
     if (v.press > 0) this.tweens.to(v, 'press', 0, FEEL.swap.time, { ease: ease.quadOut });
   }
 
@@ -566,8 +670,70 @@ export class Renderer {
     }
   }
 
-  /** The dragged tile [a] leads (grows, arcs one way); [b] trails (shrinks, arcs the other). */
+  /**
+   * Phase B swap: anticipation (both compress toward each other) → travel on
+   * an arc, stretching along the path → arrival squash → spring wobble.
+   */
   private async animSwap(a: TileView, b: TileView, aTo: Pos, bTo: Pos): Promise<void> {
+    if (settings.motion === 'A') return this.animSwapA(a, b, aTo, bTo);
+    const S = FEEL.swap;
+    this.takeFromHand(a);
+    this.takeFromHand(b);
+    const horizontal = aTo[0] === bTo[0];
+    // Shape along the swap axis (k < 1 squashes, k > 1 stretches); volume kept.
+    const shape = (v: TileView, k: number) => {
+      v.sx = horizontal ? k : 1 / k;
+      v.sy = horizontal ? 1 / k : k;
+    };
+    for (const v of [a, b]) {
+      this.tweens.kill(v, 'sx');
+      this.tweens.kill(v, 'sy');
+      v.wob = false;
+    }
+    let [ax, ay, bx, by] = [a.x, a.y, b.x, b.y];
+    if (S.anticipation > 0 && !settings.reducedMotion) {
+      const lean = 0.05;
+      const [dx, dy] = [Math.sign(aTo[1] - ax) * lean, Math.sign(aTo[0] - ay) * lean];
+      await this.motion(S.anticipation, ease.quadOut, (p) => {
+        a.x = ax + dx * p;
+        a.y = ay + dy * p;
+        b.x = bx - dx * p;
+        b.y = by - dy * p;
+        shape(a, 1 - S.anticipationSquash * p);
+        shape(b, 1 - S.anticipationSquash * p);
+      });
+      [ax, ay, bx, by] = [a.x, a.y, b.x, b.y];
+    }
+    const t = S.time * vary(0.06, a.id, b.id, 4);
+    await this.motion(t, ease.cubicInOut, (p) => {
+      a.x = ax + (aTo[1] - ax) * p;
+      a.y = ay + (aTo[0] - ay) * p;
+      b.x = bx + (bTo[1] - bx) * p;
+      b.y = by + (bTo[0] - by) * p;
+      const arc = Math.sin(p * Math.PI);
+      if (horizontal) {
+        a.oy = -arc * S.arc;
+        b.oy = arc * S.arc;
+      } else {
+        a.ox = -arc * S.arc;
+        b.ox = arc * S.arc;
+      }
+      a.lift = 1 + (S.leadScale - 1) * arc;
+      b.lift = 1 + (S.trailScale - 1) * arc;
+      // Stretch with speed (fastest mid-way), from the anticipation squash.
+      const k = 1 + S.stretch * arc - S.anticipationSquash * Math.max(0, 1 - p * 4);
+      shape(a, k);
+      shape(b, k);
+    });
+    a.ox = a.oy = b.ox = b.oy = 0;
+    a.lift = b.lift = 1;
+    // Arrival: squash along the axis, then the settle spring wobbles it home.
+    const sq = 1 - FEEL.land.squash * 0.6;
+    for (const v of [a, b]) this.kick(v, horizontal ? sq : 1 / sq, horizontal ? 1 / sq : sq);
+  }
+
+  /** The dragged tile [a] leads (grows, arcs one way); [b] trails (shrinks, arcs the other). */
+  private async animSwapA(a: TileView, b: TileView, aTo: Pos, bTo: Pos): Promise<void> {
     const S = FEEL.swap;
     this.takeFromHand(a);
     this.takeFromHand(b);
@@ -598,8 +764,59 @@ export class Renderer {
     }
   }
 
-  /** Tries the swap halfway, comes back with overshoot, then a small "nope" shake. */
+  /**
+   * Phase B refusal: the tiles rush at each other, bump (squash on contact,
+   * a little twist), and spring back home with a wobble.
+   */
   private async animSwapBack(a: TileView, b: TileView, aHome: Pos, bHome: Pos): Promise<void> {
+    if (settings.motion === 'A') return this.animSwapBackA(a, b, aHome, bHome);
+    const I = FEEL.invalid;
+    this.takeFromHand(a);
+    this.takeFromHand(b);
+    const horizontal = aHome[0] === bHome[0];
+    const reach = 0.32;
+    const [ax, ay, bx, by] = [a.x, a.y, b.x, b.y];
+    const amx = aHome[1] + (bHome[1] - aHome[1]) * reach;
+    const amy = aHome[0] + (bHome[0] - aHome[0]) * reach;
+    const bmx = bHome[1] + (aHome[1] - bHome[1]) * reach;
+    const bmy = bHome[0] + (aHome[0] - bHome[0]) * reach;
+    await this.motion(I.outTime, ease.quadIn, (p) => {
+      a.x = ax + (amx - ax) * p;
+      a.y = ay + (amy - ay) * p;
+      b.x = bx + (bmx - bx) * p;
+      b.y = by + (bmy - by) * p;
+      const k = 1 + 0.08 * p;
+      a.sx = b.sx = horizontal ? k : 1 / k;
+      a.sy = b.sy = horizontal ? 1 / k : k;
+    });
+    // Bump!
+    this.sfx?.invalid();
+    const sq = 0.8;
+    this.kick(a, horizontal ? sq : 1 / sq, horizontal ? 1 / sq : sq, FEEL.spring.jiggle);
+    this.kick(b, horizontal ? sq : 1 / sq, horizontal ? 1 / sq : sq, FEEL.spring.jiggle);
+    if (!settings.reducedMotion) {
+      a.rot = 0.14;
+      b.rot = -0.14;
+      this.tweens.to(a, 'rot', 0, 0.35, { ease: ease.elasticOut });
+      this.tweens.to(b, 'rot', 0, 0.35, { ease: ease.elasticOut });
+    }
+    // Spring back home with a bit of recoil velocity.
+    const back = FEEL.spring.settle;
+    const push = 2.2;
+    await Promise.all([
+      this.springField(a as never, 'x', aHome[1], back, Math.sign(aHome[1] - amx) * push),
+      this.springField(a as never, 'y', aHome[0], back, Math.sign(aHome[0] - amy) * push),
+      this.springField(b as never, 'x', bHome[1], back, Math.sign(bHome[1] - bmx) * push),
+      this.springField(b as never, 'y', bHome[0], back, Math.sign(bHome[0] - bmy) * push),
+    ]);
+    a.x = aHome[1];
+    a.y = aHome[0];
+    b.x = bHome[1];
+    b.y = bHome[0];
+  }
+
+  /** Tries the swap halfway, comes back with overshoot, then a small "nope" shake. */
+  private async animSwapBackA(a: TileView, b: TileView, aHome: Pos, bHome: Pos): Promise<void> {
     const I = FEEL.invalid;
     this.takeFromHand(a);
     this.takeFromHand(b);
@@ -821,7 +1038,7 @@ export class Renderer {
       let n = 0;
       for (const m of this.motions) {
         if (m.done) continue;
-        m.step();
+        m.step(dt);
         this.motions[n++] = m;
       }
       this.motions.length = n;
@@ -840,7 +1057,7 @@ export class Renderer {
         v.wait -= dt;
         continue;
       }
-      v.vy = Math.min(v.vy + F.gravity * dt, F.maxSpeed);
+      v.vy = Math.min(v.vy + F.gravity * v.grav * dt, F.maxSpeed);
       v.y += v.vy * dt;
       if (v.enter < 1 && v.y > -1) v.enter = Math.min(1, v.enter + dt / FEEL.refill.fadeTime);
       const span = v.ty - v.fy0;
@@ -855,10 +1072,10 @@ export class Renderer {
         this.landed(v);
         if (dist >= FEEL.land.minFall) {
           const L = FEEL.land;
-          v.sx = 1 + L.squash;
-          v.sy = 1 / (1 + L.squash);
-          this.tweens.to(v, 'sx', 1, L.time, { ease: ease.backOut });
-          this.tweens.to(v, 'sy', 1, L.time, { ease: ease.backOut });
+          // Harder landings squash more (and every tile a little differently).
+          const k = L.squash * Math.min(1.3, 0.6 + dist * 0.15) * vary(0.12, v.id, v.tx, v.ty, 5);
+          this.kick(v, 1 + k, 1 / (1 + k));
+          this.jiggleNeighbors(v, Math.min(1, dist / 4));
           if (this.landTicks < L.maxTicksPerFrame) {
             this.landTicks++;
             this.sfx?.land(Math.min(1, dist / 5));
@@ -866,6 +1083,8 @@ export class Renderer {
         }
       }
     }
+
+    this.stepSprings(dt);
 
     for (const d of this.dying) {
       d.t += dt;
@@ -1752,9 +1971,9 @@ export class Renderer {
       if (v.enter < 1) sc *= refillScale + (1 - refillScale) * v.enter;
       const alpha = v.alpha * (v.enter < 1 ? v.enter : 1);
       if (sc <= 0.01 || alpha <= 0.01) continue;
-      const px = (v.x + v.ox + nx + 0.5) * s;
+      const px = (v.x + v.ox + v.jx + nx + 0.5) * s;
       // Squash keeps the tile's bottom on the floor.
-      const py = (v.y + v.oy + ny + 0.5) * s + (1 - v.sy) * s * 0.4;
+      const py = (v.y + v.oy + v.jy + ny + 0.5) * s + (1 - v.sy) * s * 0.4;
       ctx.globalAlpha = alpha;
       if (v.special === 'propeller' || v.special === 'light') ctx.drawImage(shadow, px - s / 2, py + s * 0.3, s, s * 0.3);
       this.drawPiece(ctx, v.color, v.special, v.item, px, py, sc * v.sx, sc * v.sy, v.rot, box, true);
@@ -1842,6 +2061,45 @@ export class Renderer {
       const wake = this.stallWake;
       this.stallWake = null;
       wake();
+    }
+  }
+
+  /** Steps every tile's active spring channels (wobble, jiggle, drag) with no allocation. */
+  private stepSprings(dt: number): void {
+    const S = FEEL.spring;
+    for (const v of this.tiles.values()) {
+      if (v.wob) {
+        const p = (v.wobP as SpringParams | undefined) ?? S.settle;
+        const mx = stepSpring(v.sx, v.svx, 1, p, dt);
+        v.sx = sp.x;
+        v.svx = sp.v;
+        const my = stepSpring(v.sy, v.svy, 1, p, dt);
+        v.sy = sp.x;
+        v.svy = sp.v;
+        v.wob = mx || my;
+      }
+      if (v.jig) {
+        const mx = stepSpring(v.jx, v.jvx, 0, S.jiggle, dt);
+        v.jx = sp.x;
+        v.jvx = sp.v;
+        const my = stepSpring(v.jy, v.jvy, 0, S.jiggle, dt);
+        v.jy = sp.x;
+        v.jvy = sp.v;
+        v.jig = mx || my;
+      }
+      if (v.offs) {
+        const p = v.dragging ? S.drag : S.settle;
+        const mx = stepSpring(v.ox, v.ovx, v.dragX, p, dt);
+        v.ox = sp.x;
+        v.ovx = sp.v;
+        const my = stepSpring(v.oy, v.ovy, v.dragY, p, dt);
+        v.oy = sp.x;
+        v.ovy = sp.v;
+        // Lean into a sideways drag.
+        v.rot = settings.reducedMotion ? 0 : v.ox * 0.55;
+        v.offs = v.dragging || mx || my;
+        if (!v.offs) v.rot = 0;
+      }
     }
   }
 
