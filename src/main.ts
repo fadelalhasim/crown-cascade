@@ -80,11 +80,34 @@ function show(screen: Screen): void {
 function renderTopbar(): void {
   const n = lives(save, now());
   const next = nextLifeIn(save, now());
-  $('lives').textContent = String(n);
+  setCounter($('lives'), n);
   $('lives-timer').textContent = next === null ? 'ممتلئة' : formatCountdown(next);
-  $('coins').textContent = String(save.coins);
-  $('stars').textContent = String(starsAvailable(save));
+  setCounter($('coins'), save.coins);
+  setCounter($('stars'), starsAvailable(save));
   $('mute').textContent = save.muted ? '🔇' : '🔊';
+}
+
+/**
+ * Shows a number in a counter; changes roll from the old value to the new
+ * one and the pill bumps, instead of the number just jumping.
+ */
+function setCounter(el: HTMLElement, value: number): void {
+  const from = Number(el.dataset.v ?? NaN);
+  el.dataset.v = String(value);
+  if (!Number.isFinite(from) || from === value || settings.reducedMotion) {
+    el.textContent = String(value);
+    return;
+  }
+  bump(el.parentElement ?? el);
+  const t0 = performance.now();
+  const dur = FEEL.ui.counterRoll * 1000;
+  const step = () => {
+    if (el.dataset.v !== String(value)) return; // a newer change took over
+    const p = Math.min(1, (performance.now() - t0) / dur);
+    el.textContent = String(Math.round(from + (value - from) * (1 - Math.pow(1 - p, 3))));
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 /** The area shown on the home screen; finished areas can be revisited. */
@@ -151,6 +174,12 @@ let onModalClose: (() => void) | null = null;
 
 function openModal(html: string, buttons: ModalButton[]): HTMLElement {
   const panel = $('panel');
+  if (closing !== null) {
+    clearTimeout(closing);
+    closing = null;
+  }
+  $('modal').classList.remove('closing');
+  if ($('modal').classList.contains('hidden')) sfx.popup(true);
   panel.className = 'panel';
   panel.innerHTML = html;
   const row = document.createElement('div');
@@ -175,11 +204,24 @@ function openModal(html: string, buttons: ModalButton[]): HTMLElement {
   return panel;
 }
 
+let closing: number | null = null;
+
+/** Closes the dialog with a quick scale-out, then runs any queued follow-up. */
 function closeModal(): void {
-  $('modal').classList.add('hidden');
+  const modal = $('modal');
   const next = onModalClose;
   onModalClose = null;
-  next?.();
+  const finish = () => {
+    closing = null;
+    modal.classList.remove('closing');
+    modal.classList.add('hidden');
+    next?.();
+  };
+  if (modal.classList.contains('hidden')) return void next?.();
+  sfx.popup(false);
+  if (settings.reducedMotion) return finish();
+  modal.classList.add('closing');
+  closing = window.setTimeout(finish, FEEL.ui.popupOut * 1000);
 }
 
 // ------------------------------------------------------------------ goals
@@ -818,6 +860,10 @@ canvas.addEventListener('pointercancel', () => {
 });
 
 document.addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
+document.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest('button');
+  if (btn && !btn.disabled) sfx.click();
+});
 window.addEventListener('resize', () => {
   renderer.resize();
   overlay.resize();

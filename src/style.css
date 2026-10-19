@@ -49,10 +49,18 @@ body {
   padding: 10px 16px 6px;
   cursor: pointer;
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
-  transition: transform 0.08s;
+  /* Release springs back with a small bounce. */
+  transition: transform 0.28s cubic-bezier(0.25, 1.9, 0.4, 1), filter 0.2s;
 }
-.btn:active:not(:disabled) {
-  transform: translateY(3px);
+.btn:active:not(:disabled),
+.icon-btn:active:not(:disabled),
+.booster:active:not(:disabled),
+.pill.lives:active {
+  transform: scale(0.94) translateY(2px);
+  transition-duration: 0.06s;
+}
+.btn:hover:not(:disabled) {
+  filter: brightness(1.06);
 }
 .btn:disabled {
   filter: grayscale(0.8);
@@ -104,6 +112,7 @@ small {
   color: #fff;
   font-size: 20px;
   cursor: pointer;
+  transition: transform 0.28s cubic-bezier(0.25, 1.9, 0.4, 1);
 }
 
 /* ---------------------------------------------------------------- home */
@@ -772,6 +781,52 @@ small {
   .panel.lose,
   .panel.lose .goal-preview .goal,
   .win-stars i.hit {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------- ui juice */
+
+.booster {
+  transition: transform 0.28s cubic-bezier(0.25, 1.9, 0.4, 1);
+}
+.modal:not(.hidden) {
+  animation: backdrop-in 0.25s ease-out;
+}
+@keyframes backdrop-in {
+  from {
+    background: rgba(10, 10, 40, 0);
+  }
+}
+.panel {
+  animation: pop 0.32s cubic-bezier(0.2, 1.7, 0.4, 1);
+}
+.modal.closing {
+  animation: backdrop-out 0.14s ease-in forwards;
+}
+.modal.closing .panel {
+  animation: pop-out 0.14s ease-in forwards;
+}
+@keyframes backdrop-out {
+  to {
+    background: rgba(10, 10, 40, 0);
+  }
+}
+@keyframes pop-out {
+  to {
+    transform: scale(0.8);
+    opacity: 0;
+  }
+}
+.pill.bump,
+.pill .bump {
+  animation: bump 0.3s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal:not(.hidden),
+  .panel,
+  .modal.closing,
+  .modal.closing .panel {
     animation: none;
   }
 }
