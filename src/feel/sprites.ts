@@ -27,6 +27,9 @@ import type { Shape } from './particles';
 
 export type Sprite = HTMLCanvasElement;
 
+const SPECIAL_INDEX: Record<Special, number> = { none: 1, rocketH: 7, rocketV: 8, bomb: 9, propeller: 10, light: 11 };
+const OBSTACLE_INDEX = { box: 0, chest: 1, ice: 2, grass: 3, carpet: 4, exit: 5 };
+
 /** Tile sprites are this many cells wide, leaving room for glows. */
 export const TILE_BOX = 1.7;
 
@@ -41,6 +44,10 @@ export class Sprites {
   cell = 40;
   dpr = 1;
   private cache = new Map<string, Sprite>();
+  /** Hot-path caches by index (no string keys built per frame). */
+  private pieces: (Sprite | undefined)[] = [];
+  private obstacles: (Sprite | undefined)[] = [];
+  private whiteGlow: Sprite | null = null;
   private bgKey = '';
   private bg: Sprite | null = null;
 
@@ -50,6 +57,9 @@ export class Sprites {
     this.cell = cell;
     this.dpr = dpr;
     this.cache.clear();
+    this.pieces = [];
+    this.obstacles = [];
+    this.whiteGlow = null;
     this.bg = null;
     this.bgKey = '';
   }
@@ -70,11 +80,24 @@ export class Sprites {
     return s;
   }
 
-  /** A tile body (no shadow, no animated bits), centered in a TILE_BOX-cell square. */
-  piece(color: number, special: Special, item = false): Sprite {
+  /**
+   * A tile body (no animated bits) centered in a TILE_BOX-cell square. With
+   * [shadow] its drop shadow is baked in, so a board tile is one drawImage.
+   */
+  piece(color: number, special: Special, item = false, shadow = false): Sprite {
+    const idx = (item ? 0 : special === 'none' ? 1 + (((color % 6) + 6) % 6) : SPECIAL_INDEX[special]) + (shadow ? 12 : 0);
+    const hit = this.pieces[idx];
+    if (hit) return hit;
     const box = this.cell * TILE_BOX;
-    const key = item ? 'egg' : special === 'none' ? `p${color}` : special;
-    return this.get(key, box, box, (ctx) => {
+    const key = (item ? 'egg' : special === 'none' ? `p${color}` : special) + (shadow ? 's' : '');
+    return (this.pieces[idx] = this.get(key, box, box, (ctx) => {
+      if (shadow) {
+        const s = this.cell;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(box / 2, box / 2 + s * 0.45, s * 0.29, s * 0.065, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.translate(box / 2, box / 2);
       const r = this.cell * 0.4;
       if (item) return drawEgg(ctx, r, 0, false);
@@ -93,7 +116,7 @@ export class Sprites {
         case 'light':
           return drawLight(ctx, r, 0);
       }
-    });
+    }));
   }
 
   /** Same art at a larger size, for the special that flies (propeller) or charges. */
@@ -109,8 +132,9 @@ export class Sprites {
 
   /** A white glare used for idle shines and press glows (drawn additively). */
   glow(color = '#ffffff'): Sprite {
+    if (color === '#ffffff' && this.whiteGlow) return this.whiteGlow;
     const w = this.cell * 1.6;
-    return this.get(`glow${color}`, w, w, (ctx) => {
+    const s = this.get(`glow${color}`, w, w, (ctx) => {
       const g = ctx.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
       g.addColorStop(0, color);
       g.addColorStop(0.35, color + 'aa');
@@ -118,11 +142,16 @@ export class Sprites {
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, w);
     });
+    if (color === '#ffffff') this.whiteGlow = s;
+    return s;
   }
 
   obstacle(kind: 'box' | 'chest' | 'ice' | 'grass' | 'carpet' | 'exit', n = 1): Sprite {
+    const idx = OBSTACLE_INDEX[kind] * 4 + n;
+    const hit = this.obstacles[idx];
+    if (hit) return hit;
     const s = this.cell;
-    return this.get(`${kind}${n}`, s, s, (ctx) => {
+    return (this.obstacles[idx] = this.get(`${kind}${n}`, s, s, (ctx) => {
       switch (kind) {
         case 'box':
           return drawBox(ctx, 0, 0, s, n);
@@ -137,7 +166,7 @@ export class Sprites {
         case 'exit':
           return drawExit(ctx, 0, 0, s);
       }
-    });
+    }));
   }
 
   /** Particle sprite: a shape in one color, drawn at a fixed base size. */

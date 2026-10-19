@@ -1,4 +1,4 @@
-import { drawFuseSpark, roundRect, type Ctx } from './art';
+import { roundRect, type Ctx } from './art';
 import { CHAIN_GAP, CHEST_COINS, LINE_STEP, type Act, type Board, type ClearEvents, type Pos, type Special } from './board';
 import type { Sfx } from './audio';
 import { Camera } from './feel/camera';
@@ -94,6 +94,9 @@ interface Effect {
 
 const MARGIN = 0.75; // cells of canvas around the board for shake, zoom and debris
 
+/** Light-ball beam colors (precomputed so no color strings are built per frame). */
+const BEAM_COLORS = Array.from({ length: 8 }, (_, k) => `hsl(${(k * 47) % 360}, 100%, 75%)`);
+
 /** How big a combo feels. */
 function comboTier(kind: Act['kind']): keyof typeof FEEL.combos {
   switch (kind) {
@@ -183,8 +186,22 @@ export class Renderer {
   private stallWake: (() => void) | null = null;
   private shineIn = 1;
 
+  /** Static floor layer (background, grass, settled carpet, exits) on its own canvas. */
+  private readonly floor: HTMLCanvasElement | null;
+  private readonly floorCtx: Ctx | null;
+  private floorDirty = true;
+  private floorExits = false;
+  private floorTransform = '';
+  /** Particle sprite per style id (filled lazily, cleared on resize). */
+  private styleImgs: (HTMLCanvasElement | undefined)[] = [];
+  private trail: HTMLCanvasElement | null = null;
+  private fonts = new Map<number, string>();
+
   constructor(readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
+    const floor = canvas.previousElementSibling;
+    this.floor = floor instanceof HTMLCanvasElement ? floor : null;
+    this.floorCtx = this.floor?.getContext('2d') ?? null;
   }
 
   // -------------------------------------------------------------- setup
@@ -229,6 +246,7 @@ export class Renderer {
 
   private syncObstacles(): void {
     const vm = this.vm!;
+    this.floorDirty = true;
     this.ob.box = vm.box.map((r) => r.slice());
     this.ob.chest = vm.chest.map((r) => r.slice());
     this.ob.ice = vm.ice.map((r) => r.slice());
@@ -238,7 +256,7 @@ export class Renderer {
 
   resize(): void {
     const b = this.board;
-    const parent = this.canvas.parentElement;
+    const parent = (this.canvas.closest('#board-wrap') as HTMLElement | null) ?? this.canvas.parentElement;
     if (!b || !parent) return;
     this.cell = Math.max(16, Math.floor(Math.min(parent.clientWidth / b.cols, parent.clientHeight / b.rows)));
     this.dpr = Math.min(window.devicePixelRatio || 1, FEEL.quality.dprCap[settings.tier]);
@@ -246,12 +264,19 @@ export class Renderer {
     const w = this.cell * b.cols + m * 2;
     const h = this.cell * b.rows + m * 2;
     // The canvas overhangs the board by the margin on every side (negative margins keep the layout).
-    this.canvas.style.width = `${w}px`;
-    this.canvas.style.height = `${h}px`;
-    this.canvas.style.margin = `${-m}px`;
-    this.canvas.width = Math.round(w * this.dpr);
-    this.canvas.height = Math.round(h * this.dpr);
+    const holder = this.floor ? (this.canvas.parentElement as HTMLElement) : this.canvas;
+    holder.style.margin = `${-m}px`;
+    for (const cv of this.floor ? [this.canvas, this.floor] : [this.canvas]) {
+      cv.style.width = `${w}px`;
+      cv.style.height = `${h}px`;
+      cv.width = Math.round(w * this.dpr);
+      cv.height = Math.round(h * this.dpr);
+    }
     this.sprites.setScale(this.cell, this.dpr);
+    this.styleImgs = [];
+    this.trail = null;
+    this.floorDirty = true;
+    this.floorTransform = '';
     this.particles.cap = settings.particleCap;
   }
 
@@ -685,6 +710,7 @@ export class Renderer {
     for (const g of ev.grass) {
       later(g.delay, () => {
         this.ob.grass[g.r][g.c] = false;
+        this.floorDirty = true;
         this.emit.leaves(g.c + 0.5, g.r + 0.5);
         this.sfx?.grass();
       });
@@ -993,22 +1019,17 @@ export class Renderer {
           const y0 = this.center(r);
           const x1 = this.center(hx);
           const y1 = this.center(hy);
-          // Trail: fades toward the start and over time.
-          const g = ctx.createLinearGradient(x0, y0, x1, y1);
-          g.addColorStop(0, 'rgba(255, 170, 60, 0)');
-          g.addColorStop(0.7, 'rgba(255, 200, 90, 0.45)');
-          g.addColorStop(1, 'rgba(255, 250, 220, 0.95)');
-          ctx.globalAlpha = 1 - p * 0.7;
-          ctx.strokeStyle = g;
-          ctx.lineCap = 'round';
-          ctx.lineWidth = s * 0.34 * width;
-          ctx.beginPath();
-          ctx.moveTo(x0, y0);
-          ctx.lineTo(x1, y1);
-          ctx.stroke();
-          ctx.lineWidth = s * 0.1 * width;
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-          ctx.stroke();
+          // Trail: a cached gradient strip stretched from the start to the head.
+          const len = Math.hypot(x1 - x0, y1 - y0);
+          if (len > 1) {
+            const h = s * 0.4 * width;
+            ctx.globalAlpha = 1 - p * 0.7;
+            ctx.save();
+            ctx.translate(x0, y0);
+            ctx.rotate(Math.atan2(y1 - y0, x1 - x0));
+            ctx.drawImage(this.trailSprite(), 0, -h / 2, len, h);
+            ctx.restore();
+          }
         }
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
@@ -1199,7 +1220,7 @@ export class Renderer {
           const tx = this.center(c);
           const ty = this.center(r);
           ctx.globalAlpha = 1 - q;
-          ctx.strokeStyle = `hsl(${(k * 47) % 360}, 100%, 75%)`;
+          ctx.strokeStyle = BEAM_COLORS[k % BEAM_COLORS.length];
           ctx.lineWidth = s * 0.16 * (1 - q * 0.6);
           ctx.beginPath();
           ctx.moveTo(ox, oy);
@@ -1462,7 +1483,10 @@ export class Renderer {
   }
 
   private drawText(ctx: Ctx, text: string, x: number, y: number, px: number, fill: string, stroke: string): void {
-    ctx.font = `${Math.round(px)}px Lalezar, system-ui, sans-serif`;
+    const size = Math.round(px);
+    let font = this.fonts.get(size);
+    if (!font) this.fonts.set(size, (font = `${size}px Lalezar, system-ui, sans-serif`));
+    ctx.font = font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
@@ -1499,13 +1523,58 @@ export class Renderer {
     ctx.translate((b.cols * s) / 2, (b.rows * s) * 0.42);
     ctx.rotate(pr.tilt * (1 - inP) + pr.tilt * 0.3);
     ctx.scale(scale, scale);
+    ctx.globalAlpha = (1 - out) * 0.35;
+    this.drawText(ctx, pr.text, 0, s * 0.1, s * pr.size, 'rgba(0, 0, 0, 0.6)', 'rgba(0, 0, 0, 0.6)');
     ctx.globalAlpha = 1 - out;
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-    ctx.shadowBlur = s * 0.3;
-    ctx.shadowOffsetY = s * 0.08;
     this.drawText(ctx, pr.text, 0, 0, s * pr.size, pr.fill, pr.stroke);
     ctx.restore();
     ctx.globalAlpha = 1;
+  }
+
+  /** Redraws the static floor layer (only when something on it changed). */
+  private drawFloor(showExits: boolean): void {
+    const f = this.floorCtx!;
+    const b = this.board!;
+    const s = this.cell;
+    const m = this.margin;
+    const dpr = this.dpr;
+    this.floorDirty = false;
+    f.setTransform(1, 0, 0, 1, 0, 0);
+    f.clearRect(0, 0, this.floor!.width, this.floor!.height);
+    f.setTransform(dpr, 0, 0, dpr, m * dpr, m * dpr);
+    const bg = this.sprites.background(this.holes);
+    const pad = this.sprites.bgPad;
+    f.drawImage(bg, -pad, -pad, bg.width / dpr, bg.height / dpr);
+    for (let r = 0; r < b.rows; r++) {
+      for (let c = 0; c < b.cols; c++) {
+        if (this.holes[r][c]) continue;
+        if (this.ob.carpet[r][c] && this.unroll[r][c] >= 1) f.drawImage(this.sprites.obstacle('carpet'), c * s, r * s, s, s);
+        if (this.ob.grass[r][c]) f.drawImage(this.sprites.obstacle('grass'), c * s, r * s, s, s);
+        if (showExits && this.exits[r][c]) f.drawImage(this.sprites.obstacle('exit'), c * s, r * s, s, s);
+      }
+    }
+  }
+
+  /** The rocket trail: transparent → warm glow → bright head, with a white core. */
+  private trailSprite(): HTMLCanvasElement {
+    if (this.trail) return this.trail;
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 32;
+    const g = c.getContext('2d')!;
+    const glow = g.createLinearGradient(0, 0, 128, 0);
+    glow.addColorStop(0, 'rgba(255, 170, 60, 0)');
+    glow.addColorStop(0.7, 'rgba(255, 200, 90, 0.45)');
+    glow.addColorStop(1, 'rgba(255, 250, 220, 0.95)');
+    g.fillStyle = glow;
+    g.fillRect(0, 4, 128, 24);
+    const core = g.createLinearGradient(0, 0, 128, 0);
+    core.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    core.addColorStop(1, 'rgba(255, 255, 255, 0.95)');
+    g.fillStyle = core;
+    g.fillRect(0, 13, 128, 6);
+    this.trail = c;
+    return c;
   }
 
   /** A tile popping: shards in its color, sparkles, a soft flash and a small ring. */
@@ -1537,7 +1606,10 @@ export class Renderer {
       const ur = this.unroll[r];
       for (let c = 0; c < jr.length; c++) {
         if (jr[c] > 0) jr[c] = Math.max(0, jr[c] - dt * 5);
-        if (ur[c] < 1) ur[c] = Math.min(1, ur[c] + unrollRate);
+        if (ur[c] < 1) {
+          ur[c] = Math.min(1, ur[c] + unrollRate);
+          if (ur[c] >= 1) this.floorDirty = true; // settled: bake it into the floor
+        }
       }
     }
   }
@@ -1603,18 +1675,33 @@ export class Renderer {
     const mf = ty - (mb * (b.cols * s)) / 2 - (md * (b.rows * s)) / 2;
     ctx.setTransform(ma, mb, mc, md, me, mf);
 
-    const bg = this.sprites.background(this.holes);
-    const pad = this.sprites.bgPad;
-    ctx.drawImage(bg, -pad, -pad, bg.width / dpr, bg.height / dpr);
-
     const showExits = b.pendingItems > 0 || b.goals.some((g) => g.type === 'items');
+    if (showExits !== this.floorExits) {
+      this.floorExits = showExits;
+      this.floorDirty = true;
+    }
+    if (this.floor) {
+      if (this.floorDirty) this.drawFloor(showExits);
+      // The floor follows the camera with a CSS transform (composited, no redraw).
+      const T = `matrix(${ma / dpr},${mb / dpr},${mc / dpr},${md / dpr},${(me - (ma + mc) * m) / dpr},${(mf - (mb + md) * m) / dpr})`;
+      if (T !== this.floorTransform) {
+        this.floorTransform = T;
+        this.floor.style.transform = T;
+      }
+    } else {
+      const bg = this.sprites.background(this.holes);
+      const pad = this.sprites.bgPad;
+      ctx.drawImage(bg, -pad, -pad, bg.width / dpr, bg.height / dpr);
+    }
+
     for (let r = 0; r < b.rows; r++) {
       for (let c = 0; c < b.cols; c++) {
         if (this.holes[r][c]) continue;
         if (this.ob.carpet[r][c]) {
           const u = this.unroll[r][c];
-          if (u >= 1) ctx.drawImage(this.sprites.obstacle('carpet'), c * s, r * s, s, s);
-          else {
+          if (u >= 1) {
+            if (!this.floor) ctx.drawImage(this.sprites.obstacle('carpet'), c * s, r * s, s, s);
+          } else {
             // Unrolls like cloth: grows with a little overshoot from its center.
             const k = ease.backOut(u);
             const w = s * k;
@@ -1623,6 +1710,7 @@ export class Renderer {
             ctx.globalAlpha = 1;
           }
         }
+        if (this.floor) continue;
         if (this.ob.grass[r][c]) ctx.drawImage(this.sprites.obstacle('grass'), c * s, r * s, s, s);
         if (showExits && this.exits[r][c]) ctx.drawImage(this.sprites.obstacle('exit'), c * s, r * s, s, s);
       }
@@ -1661,8 +1749,8 @@ export class Renderer {
       // Squash keeps the tile's bottom on the floor.
       const py = (v.y + v.oy + ny + 0.5) * s + (1 - v.sy) * s * 0.4;
       ctx.globalAlpha = alpha;
-      ctx.drawImage(shadow, px - s / 2, py + s * 0.3, s, s * 0.3);
-      this.drawPiece(ctx, v.color, v.special, v.item, px, py, sc * v.sx, sc * v.sy, v.rot, box);
+      if (v.special === 'propeller' || v.special === 'light') ctx.drawImage(shadow, px - s / 2, py + s * 0.3, s, s * 0.3);
+      this.drawPiece(ctx, v.color, v.special, v.item, px, py, sc * v.sx, sc * v.sy, v.rot, box, true);
       if (v.press > 0.01 || v.shine > 0.01 || v.special !== 'none') glows++;
     }
     ctx.globalAlpha = 1;
@@ -1795,9 +1883,22 @@ export class Renderer {
   }
 
   /** Draws one piece (body sprite + its animated bits) centered at px, py. */
-  private drawPiece(ctx: Ctx, color: number, special: Special, item: boolean, px: number, py: number, sx: number, sy: number, rot: number, box: number): void {
-    const sprite = this.sprites.piece(color, special, item);
+  private drawPiece(
+    ctx: Ctx,
+    color: number,
+    special: Special,
+    item: boolean,
+    px: number,
+    py: number,
+    sx: number,
+    sy: number,
+    rot: number,
+    box: number,
+    withShadow = false,
+  ): void {
     const spin = special === 'propeller' ? this.time * 3 : special === 'light' ? this.time * 2 : 0;
+    // Spinning pieces can't carry a baked shadow (it would spin too).
+    const sprite = this.sprites.piece(color, special, item, withShadow && spin === 0 && rot === 0);
     const angle = rot + spin;
     if (angle === 0) {
       const w = box * sx;
@@ -1811,10 +1912,13 @@ export class Renderer {
       ctx.restore();
     }
     if (special === 'bomb') {
+      // The fuse spark: a cached star sprite instead of a path every frame.
+      const r = this.cell * 0.4;
+      const size = 2 * r * (0.28 + 0.08 * Math.sin(this.time * 25)) * sx;
       ctx.save();
-      ctx.translate(px, py);
-      ctx.scale(sx, sy);
-      drawFuseSpark(ctx, this.cell * 0.4, this.time, false);
+      ctx.translate(px + r * 0.8 * sx, py - r * 0.82 * sy);
+      ctx.rotate(this.time * 6);
+      ctx.drawImage(this.sprites.particle('star', '#ffe14a'), -size / 2, -size / 2, size, size);
       ctx.restore();
     }
   }
@@ -1829,10 +1933,22 @@ export class Renderer {
         const t = P.age[i] / P.life[i];
         const size = P.size[i] * (1 + (P.endSize[i] - 1) * t) * s;
         if (size <= 0.2) continue;
-        const style = P.styles[t > 0.5 ? P.style2[i] : P.style[i]];
-        const img = this.sprites.particle(style.shape, style.color);
+        const id = t > 0.5 ? P.style2[i] : P.style[i];
+        const style = P.styles[id];
         const x = P.x[i] * s;
         const y = P.y[i] * s;
+        if (style.shape === 'ring') {
+          // A stroked circle only touches the ring's pixels (a scaled sprite fills the whole square).
+          ctx.setTransform(ma, mb, mc, md, me, mf);
+          ctx.globalAlpha = P.alpha[i] * (1 - t);
+          ctx.strokeStyle = style.color;
+          ctx.lineWidth = Math.max(1, s * 0.12 * (1 - t));
+          ctx.beginPath();
+          ctx.arc(x, y, size * 0.42, 0, Math.PI * 2);
+          ctx.stroke();
+          continue;
+        }
+        const img = (this.styleImgs[id] ??= this.sprites.particle(style.shape, style.color));
         let rot = P.rot[i];
         let sx = size;
         const sy = size;
