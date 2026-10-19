@@ -208,8 +208,11 @@ export const FEEL = {
   },
 
   rocket: {
-    /** Anticipation before a player-fired special (also bombs, rockets). */
-    windUp: 0.08,
+    /** Anticipation before a player-fired special (rockets: short and sharp). */
+    windUp: 0.06,
+    /** Motion-blur copies behind each head, and their spacing (seconds back). */
+    blurCopies: 3,
+    blurGap: 0.012,
     windUpScale: 1.25,
     /** Heads move at the logic's LINE_STEP (board.ts), so no speed here. */
     trailSparks: 2,
@@ -217,6 +220,10 @@ export const FEEL = {
   },
 
   bomb: {
+    /** Heavy: a longer swell before it goes off. */
+    windUp: 0.12,
+    /** Lingering scorch glow after the blast. */
+    afterglow: 0.6,
     ringTime: 0.42,
     ringRadius: 2.7,
     debris: 18,
@@ -232,11 +239,16 @@ export const FEEL = {
     flight: 0.45,
     arcHeight: 1.6,
     diveScale: 1.5,
+    /** Playful flight: wobble (cells) and how far it banks into turns (radians). */
+    wobble: 0.05,
+    bank: 0.4,
     shake: 0.2,
   },
 
   light: {
     chargeTime: 0.16,
+    /** Beams follow the music grid; the whole volley must fit in this many seconds. */
+    volleyMax: 1.0,
     /** Beams leave on the logic's target schedule (0.02 s apart, 0.04 s for conversions). */
     beamLife: 0.26,
     shake: 0.3,
@@ -249,10 +261,10 @@ export const FEEL = {
 
   /** Combo strength tiers: hit-stop, trauma, zoom, flash alpha, vibration. */
   combos: {
-    small: { hitStop: 0.04, trauma: 0.35, punch: 0.02, flash: 0.18, vibrate: [20] },
-    medium: { hitStop: 0.06, trauma: 0.55, punch: 0.03, flash: 0.28, vibrate: [30, 30, 40] },
-    big: { hitStop: 0.075, trauma: 0.75, punch: 0.035, flash: 0.38, vibrate: [40, 30, 60] },
-    huge: { hitStop: 0.09, trauma: 0.95, punch: 0.04, flash: 0.5, vibrate: [60, 40, 80, 40, 120] },
+    small: { hitStop: 0.035, trauma: 0.32, punch: 0.02, flash: 0.15, vibrate: [20], recoil: 0.03 },
+    medium: { hitStop: 0.045, trauma: 0.5, punch: 0.028, flash: 0.22, vibrate: [30, 30, 40], recoil: 0.045 },
+    big: { hitStop: 0.055, trauma: 0.68, punch: 0.032, flash: 0.3, vibrate: [40, 30, 60], recoil: 0.06 },
+    huge: { hitStop: 0.07, trauma: 0.85, punch: 0.036, flash: 0.4, vibrate: [60, 40, 80, 40, 120], recoil: 0.08 },
   },
 
   /** Board reactions (the reward that replaced praise text). */
@@ -274,6 +286,8 @@ export const FEEL = {
     /** Moves left that start the last-moves tension. */
     tensionAt: 3,
     vignette: 0.32,
+    /** Longest a single clearing pass may run (s); longer spectacles are compressed. */
+    spectacleCap: 0.85,
   },
 
   cascade: {
@@ -291,8 +305,13 @@ export const FEEL = {
   },
 
   score: {
-    floatRise: 0.9,
-    floatTime: 0.8,
+    /** Floating numbers: small, soft, quick, never covering the action. */
+    floatRise: 0.7,
+    floatTime: 0.6,
+    floatScale: 0.72,
+    floatAlpha: 0.85,
+    /** At most this many numbers per pass (big cascades merge into one). */
+    maxFloats: 2,
     /** Floats closer than this (cells) within one pass merge into one. */
     mergeDist: 1.6,
     /** Score counter roll-up speed (fraction of the gap per second). */

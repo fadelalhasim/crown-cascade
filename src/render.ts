@@ -156,6 +156,9 @@ function windUp(kind: Act['kind']): number {
       return FEEL.propeller.liftTime;
     case 'hit':
       return 0;
+    case 'bomb':
+    case 'bigBomb':
+      return FEEL.bomb.windUp;
     default:
       return FEEL.rocket.windUp;
   }
@@ -206,6 +209,8 @@ export class Renderer {
   /** Running custom animations (swap arcs, nope shakes). */
   private motions: { p: number; done: boolean; step: (dt: number) => void }[] = [];
   private landTicks = 0;
+  /** Time compression of the pass being scheduled (1 = normal); effects read it when created. */
+  private pace = 1;
   /** Cascade energy 0-1 (and its target) driving glow, rays and particle size. */
   energy = 0;
   private energyTarget = 0;
@@ -872,6 +877,35 @@ export class Renderer {
   /** Schedules everything one clearing pass shows; returns how long it takes to settle. */
   private playPass(ev: ClearEvents, cascade: number): number {
     let last = 0;
+    const W = this.board!.cols;
+    // Phase B: light-ball pops land on the beam grid (presentation timing only).
+    for (const a of ev.acts) {
+      if (a.kind !== 'light' || !a.targets) continue;
+      const gap = this.beamGap(a, a.targets.length);
+      if (gap === 0.02) continue;
+      const retime = new Map<number, number>();
+      a.targets.forEach(([r, c], k) => retime.set(r * W + c, (a.delay ?? 0) + 0.15 + k * gap));
+      for (const cl of ev.cleared) {
+        const re = retime.get(cl.r * W + cl.c);
+        if (re !== undefined) cl.delay = re;
+      }
+    }
+    // Phase B: a spectacle never drags on - a pass longer than the cap is
+    // compressed as a whole, and its effects run at the same pace.
+    this.pace = 1;
+    if (settings.motion === 'B') {
+      let max = 0;
+      for (const x of ev.cleared) max = Math.max(max, x.delay);
+      for (const a of ev.acts) max = Math.max(max, a.delay ?? 0);
+      const cap = FEEL.react.spectacleCap;
+      if (max > cap) {
+        const f = cap / max;
+        this.pace = f;
+        for (const x of ev.cleared) x.delay *= f;
+        for (const list of [ev.boxes, ev.grass, ev.ice, ev.carpet, ev.chests]) for (const x of list) x.delay *= f;
+        for (const a of ev.acts) if (a.delay) a.delay *= f;
+      }
+    }
     // A special the player fired gets a short wind-up before everything happens.
     const first = ev.acts.find((a) => (a.delay ?? 0) === 0 && a.consume?.length);
     const lead = cascade === 0 && first ? windUp(first.kind) : 0;
@@ -888,13 +922,12 @@ export class Renderer {
           const sp = a.converted![i];
           const id = this.vm!.idAt(r, c);
           // One by one, ahead of each target's hit (logic: 0.35 + k * 0.04).
-          if (id !== null && sp && sp !== 'none') converts.set(id, { special: sp, at: (a.delay ?? 0) + lead + 0.12 + i * 0.04 });
+          if (id !== null && sp && sp !== 'none') converts.set(id, { special: sp, at: (a.delay ?? 0) + lead + (0.12 + i * 0.04) * this.pace });
         });
       }
     }
     // Matched cells that merge into a new special get pulled into it.
     const pulls = new Map<number, Pos>();
-    const W = this.board!.cols;
     for (const cr of ev.created) for (const [r, c] of cr.from) pulls.set(r * W + c, [cr.r, cr.c]);
     for (const cl of ev.cleared) {
       const v = this.tiles.get(cl.id);
@@ -1192,7 +1225,7 @@ export class Renderer {
   private actFx(a: Act, lead: number): number {
     const d = (a.delay ?? 0) + lead;
     const b = this.board!;
-    const line = Math.max(b.cols, b.rows) * LINE_STEP;
+    const line = Math.max(b.cols, b.rows) * LINE_STEP * this.pace;
     if (a.from) this.link(a.from, [a.r, a.c], d - CHAIN_GAP);
     // Two specials swapped together: a combo with its own impact.
     if ((a.consume?.length ?? 0) >= 2) this.comboImpact(comboTier(a.kind), d, a);
@@ -1257,10 +1290,12 @@ export class Renderer {
     const R = FEEL.rocket;
     const len = (dir === 'h' ? b.cols : b.rows) + 1;
     const sprite = this.sprites.piece(0, dir === 'h' ? 'rocketH' : 'rocketV');
-    const dur = len * LINE_STEP + 0.12;
+    const STEP = LINE_STEP * this.pace;
+    const dur = len * STEP + 0.12;
     const heads = [-1, 1];
+    const zipped = [0, 0];
     const pos = (t: number, sgn: number): [number, number] => {
-      const dist = Math.min(len, t / LINE_STEP);
+      const dist = Math.min(len, t / STEP);
       return dir === 'h' ? [c + sgn * dist, r] : [c, r + sgn * dist];
     };
     this.addFx(
@@ -1291,7 +1326,25 @@ export class Renderer {
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
         const w = s * TILE_BOX * 0.62;
+        const B = settings.motion === 'B';
         for (const sgn of heads) {
+          // Motion blur: fading, stretched copies just behind the head.
+          if (B && settings.tier !== 'low') {
+            ctx.globalCompositeOperation = 'lighter';
+            for (let g = R.blurCopies; g >= 1; g--) {
+              const [gx, gy] = pos(Math.max(0, t - g * R.blurGap), sgn);
+              ctx.globalAlpha = 0.28 / g;
+              ctx.save();
+              ctx.translate(this.center(gx), this.center(gy));
+              if (sgn < 0) ctx.rotate(Math.PI);
+              const stretch = 1 + 0.35 * g;
+              if (dir === 'h') ctx.drawImage(sprite, (-w * stretch) / 2, -w / 2, w * stretch, w);
+              else ctx.drawImage(sprite, -w / 2, (-w * stretch) / 2, w, w * stretch);
+              ctx.restore();
+            }
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = 1;
+          }
           const [hx, hy] = pos(t, sgn);
           ctx.save();
           ctx.translate(this.center(hx), this.center(hy));
@@ -1309,11 +1362,18 @@ export class Renderer {
       },
       (p) => {
         const t = p * dur;
-        for (const sgn of heads) {
+        for (let h = 0; h < 2; h++) {
+          const sgn = heads[h];
           const [hx, hy] = pos(t, sgn);
           if (hx < -1 || hy < -1 || hx > b.cols || hy > b.rows) continue;
           const back = dir === 'h' ? [-sgn, 0] : [0, -sgn];
           this.emit.sparks(hx + 0.5, hy + 0.5, '#ffb84a', R.trailSparks, 4, back[0], back[1], 1.2);
+          // A quick "zip" each time a head crosses into a new cell.
+          const cell = Math.floor(Math.min(len, t / STEP));
+          if (cell > zipped[h] && loud && settings.audio === 'B') {
+            zipped[h] = cell;
+            this.sfx?.zip(cell, this.panOf(dir === 'h' ? hx : c));
+          }
         }
       },
     );
@@ -1356,8 +1416,10 @@ export class Renderer {
         this.emit.shards(x, y, '#3a4470', '#ffb03a', 8, 1.3);
         this.emit.dust(x, y, '#d8c8b0', 6, 0.6);
         this.sfx?.bomb();
-        if (settings.motion === 'B') this.ripple(r, c, Math.min(2.2, radius / 2.4), radius + 2);
-        else this.pushTiles(r, c, radius);
+        if (settings.motion === 'B') {
+          this.ripple(r, c, Math.min(2.2, radius / 2.4), radius + 2);
+          this.afterglow(r, c, radius);
+        } else this.pushTiles(r, c, radius);
       },
     );
   }
@@ -1475,6 +1537,33 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
+  /**
+   * Seconds between light-ball beams. Phase B puts them on the music's grid
+   * (16th, 32nd or 64th notes, whichever lets the volley fit); the pops are
+   * re-timed to match (presentation only).
+   */
+  beamGap(a: Act, n: number): number {
+    if (a.kind !== 'light' || settings.motion === 'A') return 0.02;
+    const sixteenth = 60 / (this.sfx?.bpm ?? 112) / 4;
+    for (const g of [sixteenth, sixteenth / 2, sixteenth / 4]) if (n * g <= FEEL.light.volleyMax) return g;
+    return sixteenth / 4;
+  }
+
+  /** A warm scorch glow that lingers and fades after a blast. */
+  private afterglow(r: number, c: number, radius: number): void {
+    const A = FEEL.bomb.afterglow;
+    this.addFx(0, A, (ctx, p) => {
+      const s = this.cell;
+      const w = s * (1.2 + radius * 0.9);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.35 * (1 - p) * (1 - p);
+      ctx.drawImage(this.sprites.glow('#ffb46a'), this.center(c) - w / 2, this.center(r) - w / 2, w, w);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+    });
+    this.emit.dust(c + 0.5, r + 0.5, '#bcae9c', 3, 0.7);
+  }
+
   /** Surviving tiles near a blast lean away and spring back. */
   private pushTiles(r: number, c: number, radius: number): void {
     if (settings.reducedMotion) return;
@@ -1500,6 +1589,7 @@ export class Renderer {
    */
   private propeller(from: Pos, to: Pos, delay: number, index: number, carry?: Special): void {
     const P = FEEL.propeller;
+    const flight = P.flight * this.pace;
     const sprite = this.sprites.piece(0, 'propeller');
     const carried = carry && carry !== 'none' && carry !== 'propeller' ? this.sprites.piece(0, carry) : null;
     // Bezier control point: up and to the side (each propeller of a triple bends differently).
@@ -1513,17 +1603,27 @@ export class Renderer {
     let trail = 0;
     this.addFx(
       delay,
-      P.flight,
+      flight,
       (ctx, p) => {
         const s = this.cell;
-        const lift = Math.min(1, p / (P.liftTime / P.flight));
-        const fly = ease.sineInOut(Math.max(0, (p * P.flight - P.liftTime) / (P.flight - P.liftTime)));
+        const lift = Math.min(1, p / (P.liftTime / flight));
+        const fly = ease.sineInOut(Math.max(0, (p * flight - P.liftTime) / (flight - P.liftTime)));
         const [cx, cy] = at(fly);
         // Grows while airborne, then dives (shrinks) into the target.
         const sc = 1 + 0.35 * lift * (1 - fly) + (P.diveScale - 1) * Math.sin(fly * Math.PI) * 0.4;
         const w = s * TILE_BOX * sc;
         ctx.save();
         ctx.translate(this.center(cx), this.center(cy) - lift * s * 0.15 * (1 - fly));
+        if (settings.motion === 'B' && !settings.reducedMotion) {
+          // Playful flight: a little wobble, banking into the turn.
+          const [nx, ny] = at(Math.min(1, fly + 0.03));
+          const heading = Math.atan2(ny - cy, nx - cx);
+          const air = Math.sin(fly * Math.PI);
+          ctx.translate(Math.sin(this.time * 31 + index) * P.wobble * s * air, Math.cos(this.time * 23 + index) * P.wobble * s * air);
+          const bank = Math.cos(heading) * P.bank * air;
+          ctx.rotate(bank);
+          ctx.scale(1 - Math.abs(bank) * 0.35, 1);
+        }
         if (carried) {
           const cw = w * 0.7;
           ctx.drawImage(carried, -cw / 2, -cw / 2 + s * 0.2, cw, cw);
@@ -1536,14 +1636,14 @@ export class Renderer {
       (p) => {
         trail += 1;
         if (trail % 2) return;
-        const fly = Math.max(0, (p * P.flight - P.liftTime) / (P.flight - P.liftTime));
+        const fly = Math.max(0, (p * flight - P.liftTime) / (flight - P.liftTime));
         if (fly <= 0) return;
         const [cx, cy] = at(ease.sineInOut(fly));
         this.emit.dust(cx + 0.5, cy + 0.5, '#e8f8ff', 1, 0.18);
       },
     );
     // Dive impact.
-    this.tweens.delayCall(Math.max(0, delay + P.flight), () => {
+    this.tweens.delayCall(Math.max(0, delay + flight), () => {
       this.emit.ring(to[1] + 0.5, to[0] + 0.5, 0.9, '#bff4ff', 0.25, 0.8);
       this.emit.dust(to[1] + 0.5, to[0] + 0.5, '#e8f8ff', 4, 0.35);
       this.camera.shake(P.shake);
@@ -1559,7 +1659,9 @@ export class Renderer {
     const targets = a.targets ?? [];
     const convert = a.kind === 'lightConvert';
     // Must match the logic's target schedule (board.ts runAct).
-    const hitAt = (k: number) => (convert ? 0.35 + k * 0.04 : 0.15 + k * 0.02);
+    const gap = this.beamGap(a, targets.length);
+    const pace = this.pace;
+    const hitAt = (k: number) => (convert ? 0.35 + k * 0.04 : 0.15 + k * gap) * pace;
     const dur = hitAt(Math.max(0, targets.length - 1)) + L.beamLife + 0.1;
     const ball = this.sprites.piece(0, 'light');
     const ox = this.center(a.c);
@@ -1620,6 +1722,7 @@ export class Renderer {
           this.emit.sparkles(c + 0.5, r + 0.5, '#ffffff', 2, 2);
           this.sfx?.beam(fired, targets.length);
           fired++;
+          if (fired === targets.length && settings.audio === 'B') this.sfx?.chord(this.panOf(c));
         }
       },
     );
@@ -1638,6 +1741,9 @@ export class Renderer {
         this.energyTarget = Math.max(this.energyTarget, k);
         this.ripple(a.r, a.c, 0.8 + k, 3 + k * 5);
       }
+      // A tiny camera recoil right after the hit, in a stable direction per combo.
+      const ang = hash01(a.r, a.c, 9) * Math.PI * 2;
+      this.tweens.delayCall(0.06, () => this.camera.recoil(Math.cos(ang) * T.recoil, Math.sin(ang) * T.recoil));
       if (settings.feature.hitStop) this.clock.hitStop((settings.reducedMotion ? T.hitStop * 0.5 : T.hitStop) * FEEL.scale.hitStop);
       this.camera.shake(T.trauma);
       this.camera.punch(T.punch);
@@ -1833,8 +1939,9 @@ export class Renderer {
     }
     // Too many little numbers is clutter: merge down to the biggest few.
     groups.sort((a, b) => b.n - a.n);
-    const keep = groups.slice(0, 4);
-    for (const g of groups.slice(4)) keep[keep.length - 1].n += g.n;
+    const maxFloats = settings.motion === 'B' ? (ev.cleared.length > 12 ? 1 : S.maxFloats) : 4;
+    const keep = groups.slice(0, maxFloats);
+    for (const g of groups.slice(maxFloats)) keep[keep.length - 1].n += g.n;
     const total = keep.reduce((s, g) => s + g.n, 0);
     let left = ev.score;
     keep.forEach((g, i) => {
@@ -1891,8 +1998,11 @@ export class Renderer {
       if (f.t < 0) continue;
       const p = f.t / S.floatTime;
       const pop = p < 0.15 ? ease.backOut(p / 0.15) : 1;
-      ctx.globalAlpha = p > 0.6 ? 1 - (p - 0.6) / 0.4 : 1;
-      this.drawText(ctx, f.text, f.x * s, (f.y - S.floatRise * ease.quadOut(p)) * s, f.size * s * pop, f.color, 'rgba(30, 20, 80, 0.85)');
+      const B = settings.motion === 'B';
+      const size = f.size * (B ? S.floatScale : 1);
+      ctx.globalAlpha = (p > 0.5 ? 1 - (p - 0.5) / 0.5 : 1) * (B ? S.floatAlpha : 1);
+      // Phase B starts them a little above the action so they never cover it.
+      this.drawText(ctx, f.text, f.x * s, (f.y - (B ? 0.3 : 0) - S.floatRise * ease.quadOut(p)) * s, size * s * pop, f.color, 'rgba(30, 20, 80, 0.7)');
     }
     ctx.globalAlpha = 1;
   }

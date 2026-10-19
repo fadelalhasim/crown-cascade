@@ -117,6 +117,7 @@ const RULES = {
   propeller: { cooldown: 0.05, max: 3 },
   goalTick: { cooldown: 0.045, max: 3 },
   coin: { cooldown: 0.03, max: 4 },
+  zip: { cooldown: 0.025, max: 4 },
   click: { cooldown: 0.03, max: 2 },
 };
 
@@ -130,6 +131,10 @@ export class Sfx {
   private _muted = false;
   readonly voices = new VoiceLimiter(RULES);
   private song: Song | null = null;
+  /** Tempo of the current track (effects sync to it). */
+  get bpm(): number {
+    return this.song ? TRACKS[this.song].bpm : 112;
+  }
   private songTimer: number | null = null;
   private songAt = 0;
   private songStep = 0;
@@ -512,6 +517,19 @@ export class Sfx {
     this.noise(0.35, { vol: 0.06, freq: 4000, to: 900, filter: 'bandpass', q: 1, delay: 0.04, verb: 0.5 });
   }
 
+  /** A rocket head zipping through a tile ([i] = tiles passed, rising a little). */
+  zip(i: number, pan = 0): void {
+    if (!this.allow('zip', 0.05)) return;
+    this.tone(note(PENTA[Math.min(PENTA.length - 1, 5 + (i % 6))]) * 2, 0.04, { type: 'triangle', vol: 0.025, pan });
+    this.noise(0.03, { vol: 0.03, freq: 5000, filter: 'bandpass', q: 2, pan });
+  }
+
+  /** A resolving chord (the light ball's last beam). */
+  chord(pan = 0): void {
+    if (!this.allow('chord', 0.6)) return;
+    [0, 4, 7, 12].forEach((s, i) => this.tone(note(s), 0.6, { type: 'triangle', vol: 0.07, delay: i * 0.02, verb: 0.5, pan }));
+  }
+
   click(): void {
     if (!this.allow('click', 0.05)) return;
     this.tone(820 * vary(0.03), 0.05, { type: 'triangle', vol: 0.06 });
@@ -547,6 +565,8 @@ export class Sfx {
       ['propeller', () => this.propeller()],
       ['light ball', () => this.light()],
       ['beam', () => this.beam(4, 12)],
+      ['rocket zip', () => this.zip(3)],
+      ['light ball chord', () => this.chord()],
       ['combo small', () => this.combo('small')],
       ['combo medium', () => this.combo('medium')],
       ['combo big', () => this.combo('big')],
