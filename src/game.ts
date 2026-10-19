@@ -1,8 +1,11 @@
-import { Board, CHEST_COINS, type Act, type ClearEvents, type LevelDef, type Pos, type Special } from './board';
+import { Board, CHEST_COINS, type Act, type LevelDef, type Pos, type Special } from './board';
 import { Rng } from './rng';
-import type { Renderer } from './render';
+import type { PlayHooks, Renderer } from './render';
 import type { Sfx } from './audio';
 import type { BoosterKind } from './economy';
+import { FEEL } from './feel/feelConfig';
+import { settings } from './feel/settings';
+import { resolveBonus, resolveCascade, resolveShuffle, resolveSwap, type MoveEvent } from './turn';
 
 export interface GameUI {
   hud(g: Game): void;
@@ -17,13 +20,11 @@ export interface GameUI {
 /** In-level boosters that wait for the player to tap a cell. */
 export type TargetBooster = 'hammer' | 'arrow' | 'cannon';
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const adjacent = (a: Pos, b: Pos) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
 const samePos = (a: Pos | null, b: Pos) => !!a && a[0] === b[0] && a[1] === b[1];
 const PRAISE = ['رائع!', 'مذهل!', 'خرافي!', 'أسطوري!'];
 /** Combos big enough to buzz the phone. */
 const BIG_ACTS = new Set<Act['kind']>(['bigBomb', 'bigCross', 'clearAll', 'lightConvert', 'tripleProp']);
-const HINT_AFTER = 5;
 
 /** Points for each move left over when the goals are done. */
 export const BONUS_PER_MOVE = 100;
@@ -38,7 +39,11 @@ export function starsFor(movesLeft: number, totalMoves: number): number {
   return 1;
 }
 
-/** One level being played: input, move counting, the resolve loop and win/lose. */
+/**
+ * One level being played. Each move is resolved completely by the logic
+ * (src/turn.ts) into events; the renderer then plays them back. Input is
+ * locked only while that playback runs.
+ */
 export class Game {
   readonly board: Board;
   moves: number;
@@ -47,9 +52,16 @@ export class Game {
   /** Set when the player leaves, so late async steps don't touch the UI. */
   disposed = false;
   mode: TargetBooster | null = null;
+  /** The real score (already final when a move's playback starts). */
   score = 0;
+  /** What the HUD shows: catches up with [score] as the passes play. */
+  shownScore = 0;
+  /** Goal counts as the HUD shows them (they change as passes play). */
+  shownGoals: number[];
   /** Moves left at the moment the goals were done (decides the stars). */
   movesAtWin = 0;
+  /** True during the win bonus, which a tap can skip. */
+  inBonus = false;
   private selected: Pos | null = null;
   private idle = 0;
 
@@ -59,10 +71,12 @@ export class Game {
     private readonly sfx: Sfx,
     private readonly ui: GameUI,
     preBoosters: Special[] = [],
+    rng = new Rng((Date.now() ^ (def.id * 7919)) >>> 0),
   ) {
-    this.board = new Board(def, new Rng((Date.now() ^ (def.id * 7919)) >>> 0));
+    this.board = new Board(def, rng);
     this.board.placeBoosters(preBoosters);
     this.moves = def.moves;
+    this.shownGoals = this.board.goals.map((g) => g.remaining);
     view.setBoard(this.board);
   }
 
@@ -72,10 +86,14 @@ export class Game {
       return;
     }
     this.idle += dt;
-    if (this.idle > HINT_AFTER && !this.view.hint) this.view.hint = this.board.findHint();
+    if (this.idle > FEEL.hint.after && !this.view.hint) this.view.hint = this.board.findHint();
   }
 
   onTap(p: Pos): void {
+    if (this.inBonus) {
+      this.view.skip();
+      return;
+    }
     if (this.busy || this.ended) return;
     this.poke();
     if (this.mode) {
@@ -85,16 +103,14 @@ export class Game {
     const act = this.board.tapAct(p);
     if (act) {
       this.select(null);
-      void this.play(async () => {
-        this.spendMove();
-        await this.resolve([act], []);
-      });
+      this.spendMove();
+      void this.run(resolveCascade(this.board, [act], []).events, true);
       return;
     }
     if (this.selected && adjacent(this.selected, p)) {
       const from = this.selected;
       this.select(null);
-      void this.trySwap(from, p);
+      this.trySwap(from, p);
       return;
     }
     this.select(this.board.tileAt(p) && !samePos(this.selected, p) ? p : null);
@@ -104,7 +120,7 @@ export class Game {
     if (this.busy || this.ended || this.mode) return;
     this.poke();
     this.select(null);
-    void this.trySwap(from, to);
+    this.trySwap(from, to);
   }
 
   toggleMode(kind: TargetBooster): void {
@@ -122,12 +138,7 @@ export class Game {
   async shuffleBooster(): Promise<void> {
     if (this.busy || this.ended) return;
     this.poke();
-    await this.play(async () => {
-      this.board.shuffle();
-      this.sfx.swap();
-      await this.view.waitSettled();
-      await this.resolve([], []);
-    });
+    await this.run(resolveShuffle(this.board).events, true);
   }
 
   private async useTargetBooster(p: Pos): Promise<void> {
@@ -135,7 +146,7 @@ export class Game {
     this.mode = null;
     this.ui.boosterUsed(kind);
     const act: Act = { kind: kind === 'hammer' ? 'hit' : kind === 'arrow' ? 'rocketH' : 'rocketV', r: p[0], c: p[1] };
-    await this.play(() => this.resolve([act], []));
+    await this.run(resolveCascade(this.board, [act], []).events, true);
   }
 
   private select(p: Pos | null): void {
@@ -153,103 +164,63 @@ export class Game {
     this.ui.hud(this);
   }
 
-  private async trySwap(a: Pos, b: Pos): Promise<void> {
-    if (!this.board.canSwap(a, b)) return;
-    await this.play(async () => {
-      this.board.swap(a, b);
-      this.sfx.swap();
-      await this.view.waitSettled();
-      const acts = this.board.evaluateSwap(a, b);
-      if (!acts) {
-        this.board.swap(a, b);
-        this.sfx.invalid();
-        await this.view.waitSettled();
-        return false;
-      }
-      this.spendMove();
-      await this.resolve(acts, [b, a]);
-      return true;
-    });
+  private trySwap(a: Pos, b: Pos): void {
+    const res = resolveSwap(this.board, a, b);
+    if (!res) return;
+    if (res.valid) this.spendMove();
+    void this.run(res.events, res.valid);
   }
 
-  /** Runs a turn; unless it returns false, checks for win, lose and dead boards afterwards. */
-  private async play(turn: () => Promise<boolean | void>): Promise<void> {
+  /** HUD and feedback hooks that fire as each event plays. */
+  private hooks(): PlayHooks {
+    return {
+      pass: (e) => {
+        if (this.disposed) return;
+        this.shownScore += e.gain;
+        this.shownGoals = e.goals;
+        this.ui.hud(this);
+        if (e.ev.chests.length) this.ui.chest(e.ev.chests.length * CHEST_COINS);
+        const big = e.ev.acts.some((a) => BIG_ACTS.has(a.kind));
+        if (e.cascade >= 3 || big) settings.vibrate(e.cascade >= 3 ? 25 : 45);
+        if (e.cascade >= 2 && e.ev.groups && e.cascade % 2 === 0) this.ui.banner(PRAISE[Math.min(PRAISE.length - 1, e.cascade / 2 - 1)]);
+      },
+      collect: (e) => {
+        if (this.disposed) return;
+        this.shownGoals = e.goals;
+        this.ui.hud(this);
+      },
+      skipped: (rest) => {
+        if (this.disposed) return;
+        for (const e of rest) {
+          if (e.type === 'pass') {
+            this.shownScore += e.gain;
+            this.shownGoals = e.goals;
+          } else if (e.type === 'collect') this.shownGoals = e.goals;
+        }
+        this.shownScore = this.score;
+        this.ui.hud(this);
+      },
+    };
+  }
+
+  /** Plays a resolved turn; unless [turn] is false, checks win/lose/dead board afterwards. */
+  private async run(events: MoveEvent[], turn: boolean): Promise<void> {
+    this.score += this.gainOf(events);
     this.busy = true;
     try {
-      if ((await turn()) !== false) await this.afterTurn();
+      await this.view.play(events, this.hooks());
+      if (turn) await this.afterTurn();
     } finally {
       this.busy = false;
+      this.shownScore = this.score;
       if (!this.disposed) this.ui.hud(this);
     }
   }
 
-  private async resolve(acts: Act[], swapCells: Pos[]): Promise<void> {
-    await this.collect(); // a swap can move an egg straight onto an exit
-    for (let cascade = 0; cascade < 60; cascade++) {
-      const ev = this.board.clearPass(acts, swapCells, cascade);
-      if (!ev) return;
-      this.score += ev.score;
-      this.view.playClear(ev);
-      if (ev.chests.length && !this.disposed) this.ui.chest(ev.chests.length * CHEST_COINS);
-      this.sounds(ev, cascade);
-      if (!this.disposed) this.ui.hud(this);
-      if (cascade >= 3 || ev.acts.some((a) => BIG_ACTS.has(a.kind))) this.sfx.buzz(cascade >= 3 ? 25 : 45);
-      if (cascade >= 2 && ev.groups && cascade % 2 === 0) this.ui.banner(PRAISE[Math.min(PRAISE.length - 1, cascade / 2 - 1)]);
-      await this.view.waitSettled();
-      this.view.addSpawns(this.board.collapse());
-      await this.view.waitSettled();
-      await this.collect();
-      acts = [];
-      swapCells = [];
-    }
-  }
-
-  /** Collects golden eggs standing on exits, refilling after each round. */
-  private async collect(): Promise<void> {
-    for (let round = 0; round < 20; round++) {
-      const got = this.board.collect();
-      if (!got.length) return;
-      this.view.playCollect(got);
-      this.sfx.collect();
-      if (!this.disposed) this.ui.hud(this);
-      await this.view.waitSettled();
-      this.view.addSpawns(this.board.collapse());
-      await this.view.waitSettled();
-    }
-  }
-
-  private sounds(ev: ClearEvents, cascade: number): void {
-    if (ev.groups) this.sfx.match(cascade);
-    if (ev.created.length) this.sfx.create();
-    for (const a of ev.acts.slice(0, 8)) {
-      const d = a.delay ?? 0;
-      switch (a.kind) {
-        case 'rocketH':
-        case 'rocketV':
-        case 'cross':
-        case 'bigCross':
-          this.sfx.rocket(d);
-          break;
-        case 'bomb':
-        case 'bigBomb':
-        case 'clearAll':
-          this.sfx.bomb(d);
-          break;
-        case 'propeller':
-        case 'tripleProp':
-          this.sfx.propeller(d);
-          break;
-        case 'light':
-        case 'lightConvert':
-          this.sfx.light(d);
-          break;
-        case 'hit':
-          this.sfx.crack(d);
-          break;
-      }
-    }
-    if (ev.boxes.length) this.sfx.crack(Math.min(...ev.boxes.map((b) => b.delay)));
-    if (ev.ice.length) this.sfx.ice(Math.min(...ev.ice.map((i) => i.delay)));
+  private gainOf(events: MoveEvent[]): number {
+    let g = 0;
+    for (const e of events) if (e.type === 'pass') g += e.gain;
+    return g;
   }
 
   private async afterTurn(): Promise<void> {
@@ -260,10 +231,10 @@ export class Game {
     }
     if (!this.board.findMove()) {
       this.ui.banner('لا حركات… خلط!');
-      await sleep(600);
-      this.board.shuffle();
-      await this.view.waitSettled();
-      await this.resolve([], []);
+      await this.view.wait(0.6);
+      const events = resolveShuffle(this.board).events;
+      this.score += this.gainOf(events);
+      await this.view.play(events, this.hooks());
     }
     if (this.moves <= 0) {
       this.ended = true;
@@ -273,25 +244,27 @@ export class Game {
     }
   }
 
-  /** Leftover moves turn into rockets, then every booster left on the board fires. */
+  /** Leftover moves turn into rockets, then every booster left on the board fires (a tap skips it). */
   private async victory(): Promise<void> {
     this.ended = true;
     const left = this.moves;
     this.movesAtWin = left;
-    this.score += left * BONUS_PER_MOVE;
-    if (left > 0) {
-      this.ui.banner('مكافأة الحركات!');
-      await sleep(800);
-      const acts = this.board.rushActs(Math.min(left, 15));
-      this.moves = 0;
-      this.ui.hud(this);
-      await this.resolve(acts, []);
+    const bonus = resolveBonus(this.board, left);
+    // The final score is known now; playback (or skipping it) only shows it.
+    this.score += left * BONUS_PER_MOVE + bonus.gain;
+    if (bonus.events.length) {
+      if (left > 0) {
+        this.ui.banner('مكافأة الحركات!');
+        await this.view.wait(0.8);
+        this.moves = 0;
+        this.ui.hud(this);
+      }
+      this.inBonus = true;
+      this.shownScore += left * BONUS_PER_MOVE;
+      await this.view.play(bonus.events, this.hooks());
+      this.inBonus = false;
     }
-    for (let round = 0; round < 5; round++) {
-      const rest = this.board.specialActs();
-      if (!rest.length) break;
-      await this.resolve(rest, []);
-    }
+    this.shownScore = this.score;
     if (this.disposed) return;
     this.sfx.win();
     this.ui.win(this, starsFor(left, this.def.moves));

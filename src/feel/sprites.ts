@@ -1,0 +1,288 @@
+import {
+  PALETTE,
+  SHAPES as PIECE_SHAPES,
+  drawBomb,
+  drawBox,
+  drawCarpet,
+  drawChest,
+  drawEgg,
+  drawExit,
+  drawGrass,
+  drawIce,
+  drawLight,
+  drawPiece,
+  drawPropeller,
+  drawRocket,
+  roundRect,
+  type Ctx,
+} from '../art';
+import type { Special } from '../board';
+import type { Shape } from './particles';
+
+/**
+ * Offscreen sprite cache. Every tile, obstacle state and particle shape is
+ * drawn once (at the current cell size and devicePixelRatio) and then reused
+ * with drawImage, instead of rebuilding paths and gradients every frame.
+ */
+
+export type Sprite = HTMLCanvasElement;
+
+/** Tile sprites are this many cells wide, leaving room for glows. */
+export const TILE_BOX = 1.7;
+
+function canvas(w: number, h: number): Sprite {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.ceil(w));
+  c.height = Math.max(1, Math.ceil(h));
+  return c;
+}
+
+export class Sprites {
+  cell = 40;
+  dpr = 1;
+  private cache = new Map<string, Sprite>();
+  private bgKey = '';
+  private bg: Sprite | null = null;
+
+  /** Call when the cell size or pixel ratio changes; drops every cached sprite. */
+  setScale(cell: number, dpr: number): void {
+    if (cell === this.cell && dpr === this.dpr) return;
+    this.cell = cell;
+    this.dpr = dpr;
+    this.cache.clear();
+    this.bg = null;
+    this.bgKey = '';
+  }
+
+  get size(): number {
+    return this.cache.size;
+  }
+
+  private get(key: string, w: number, h: number, paint: (ctx: Ctx) => void): Sprite {
+    let s = this.cache.get(key);
+    if (!s) {
+      s = canvas(w * this.dpr, h * this.dpr);
+      const ctx = s.getContext('2d')!;
+      ctx.scale(this.dpr, this.dpr);
+      paint(ctx);
+      this.cache.set(key, s);
+    }
+    return s;
+  }
+
+  /** A tile body (no shadow, no animated bits), centered in a TILE_BOX-cell square. */
+  piece(color: number, special: Special, item = false): Sprite {
+    const box = this.cell * TILE_BOX;
+    const key = item ? 'egg' : special === 'none' ? `p${color}` : special;
+    return this.get(key, box, box, (ctx) => {
+      ctx.translate(box / 2, box / 2);
+      const r = this.cell * 0.4;
+      if (item) return drawEgg(ctx, r, 0, false);
+      switch (special) {
+        case 'none':
+          return drawPiece(ctx, color, r);
+        case 'rocketH':
+          return drawRocket(ctx, r);
+        case 'rocketV':
+          ctx.rotate(Math.PI / 2);
+          return drawRocket(ctx, r);
+        case 'bomb':
+          return drawBomb(ctx, r, 0, false);
+        case 'propeller':
+          return drawPropeller(ctx, r, 0);
+        case 'light':
+          return drawLight(ctx, r, 0);
+      }
+    });
+  }
+
+  /** Same art at a larger size, for the special that flies (propeller) or charges. */
+  shadow(): Sprite {
+    const w = this.cell;
+    return this.get('shadow', w, w * 0.3, (ctx) => {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+      ctx.beginPath();
+      ctx.ellipse(w / 2, w * 0.15, w * 0.29, w * 0.065, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  /** A white glare used for idle shines and press glows (drawn additively). */
+  glow(color = '#ffffff'): Sprite {
+    const w = this.cell * 1.6;
+    return this.get(`glow${color}`, w, w, (ctx) => {
+      const g = ctx.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+      g.addColorStop(0, color);
+      g.addColorStop(0.35, color + 'aa');
+      g.addColorStop(1, color + '00');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, w);
+    });
+  }
+
+  obstacle(kind: 'box' | 'chest' | 'ice' | 'grass' | 'carpet' | 'exit', n = 1): Sprite {
+    const s = this.cell;
+    return this.get(`${kind}${n}`, s, s, (ctx) => {
+      switch (kind) {
+        case 'box':
+          return drawBox(ctx, 0, 0, s, n);
+        case 'chest':
+          return drawChest(ctx, 0, 0, s, n);
+        case 'ice':
+          return drawIce(ctx, 0, 0, s, n);
+        case 'grass':
+          return drawGrass(ctx, 0, 0, s);
+        case 'carpet':
+          return drawCarpet(ctx, 0, 0, s);
+        case 'exit':
+          return drawExit(ctx, 0, 0, s);
+      }
+    });
+  }
+
+  /** Particle sprite: a shape in one color, drawn at a fixed base size. */
+  particle(shape: Shape, color: string): Sprite {
+    const w = Math.max(12, Math.round(this.cell * 0.5));
+    return this.get(`pt${shape}${color}`, w, w, (ctx) => {
+      const h = w / 2;
+      ctx.translate(h, h);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = color;
+      switch (shape) {
+        case 'circle': {
+          const g = ctx.createRadialGradient(0, 0, 0, 0, 0, h);
+          g.addColorStop(0, color);
+          g.addColorStop(0.6, color);
+          g.addColorStop(1, color + '00');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(0, 0, h, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        case 'square':
+          ctx.fillRect(-h * 0.7, -h * 0.7, h * 1.4, h * 1.4);
+          break;
+        case 'star':
+          ctx.beginPath();
+          PIECE_SHAPES[3](ctx, h * 0.95);
+          ctx.fill();
+          break;
+        case 'shard':
+          ctx.beginPath();
+          ctx.moveTo(0, -h);
+          ctx.lineTo(h * 0.55, h * 0.6);
+          ctx.lineTo(-h * 0.45, h * 0.85);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+          ctx.beginPath();
+          ctx.moveTo(0, -h);
+          ctx.lineTo(h * 0.15, h * 0.2);
+          ctx.lineTo(-h * 0.45, h * 0.85);
+          ctx.closePath();
+          ctx.fill();
+          break;
+        case 'spark': {
+          const g = ctx.createRadialGradient(0, 0, 0, 0, 0, h);
+          g.addColorStop(0, '#ffffff');
+          g.addColorStop(0.25, color);
+          g.addColorStop(1, color + '00');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(0, 0, h, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        case 'ring':
+          ctx.lineWidth = h * 0.22;
+          ctx.beginPath();
+          ctx.arc(0, 0, h * 0.85, 0, Math.PI * 2);
+          ctx.stroke();
+          break;
+        case 'leaf':
+          ctx.beginPath();
+          ctx.ellipse(0, 0, h * 0.45, h * 0.95, 0.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(0, 60, 0, 0.45)';
+          ctx.lineWidth = h * 0.1;
+          ctx.beginPath();
+          ctx.moveTo(-h * 0.3, h * 0.7);
+          ctx.lineTo(h * 0.3, -h * 0.7);
+          ctx.stroke();
+          break;
+        case 'coin': {
+          const g = ctx.createRadialGradient(-h * 0.3, -h * 0.3, 0, 0, 0, h);
+          g.addColorStop(0, '#fff6c8');
+          g.addColorStop(0.5, '#ffcf3a');
+          g.addColorStop(1, '#b07000');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(0, 0, h * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#8a5200';
+          ctx.lineWidth = h * 0.14;
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(138, 82, 0, 0.6)';
+          ctx.font = `bold ${h * 1.1}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('★', 0, h * 0.05);
+          break;
+        }
+      }
+    });
+  }
+
+  /**
+   * The static board layer: the cell checkerboard with a soft frame and drop
+   * shadow (replacing the CSS filter, which re-rasterised every frame).
+   */
+  background(holes: boolean[][]): Sprite {
+    const rows = holes.length;
+    const cols = holes[0]?.length ?? 0;
+    const key = `${this.cell}|${this.dpr}|${holes.map((r) => r.map((h) => (h ? 1 : 0)).join('')).join('/')}`;
+    if (this.bg && this.bgKey === key) return this.bg;
+    const s = this.cell;
+    const pad = s * 0.35;
+    const c = canvas((cols * s + pad * 2) * this.dpr, (rows * s + pad * 2) * this.dpr);
+    const ctx = c.getContext('2d')!;
+    ctx.scale(this.dpr, this.dpr);
+    ctx.translate(pad, pad);
+    // Shadow + frame behind playable cells.
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+    ctx.shadowBlur = s * 0.35;
+    ctx.shadowOffsetY = s * 0.15;
+    ctx.fillStyle = 'rgba(20, 28, 90, 0.55)';
+    for (let r = 0; r < rows; r++) {
+      for (let col = 0; col < cols; col++) {
+        if (holes[r][col]) continue;
+        roundRect(ctx, col * s - 2, r * s - 2, s + 4, s + 4, s * 0.2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    for (let r = 0; r < rows; r++) {
+      for (let col = 0; col < cols; col++) {
+        if (holes[r][col]) continue;
+        ctx.fillStyle = (r + col) % 2 ? 'rgba(38, 50, 138, 0.92)' : 'rgba(54, 70, 172, 0.92)';
+        roundRect(ctx, col * s + 1, r * s + 1, s - 2, s - 2, s * 0.14);
+        ctx.fill();
+      }
+    }
+    this.bg = c;
+    this.bgKey = key;
+    return c;
+  }
+
+  /** Padding (in px) around the background sprite. */
+  get bgPad(): number {
+    return this.cell * 0.35;
+  }
+
+  /** Palette color for a tile color index (for shards and floating text). */
+  static color(color: number): { main: string; dark: string; light: string } {
+    return PALETTE[((color % PALETTE.length) + PALETTE.length) % PALETTE.length];
+  }
+}

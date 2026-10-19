@@ -86,6 +86,10 @@ export interface Act {
   consume?: number[];
   /** Filled in while processing: propeller landing cells, light-ball targets. */
   targets?: Pos[];
+  /** For lightConvert: the special each target became (parallel to targets; 'none' if it stayed plain). */
+  converted?: Special[];
+  /** The booster whose blast set this one off (for drawing chain links). */
+  from?: Pos;
 }
 
 export interface Group {
@@ -114,7 +118,8 @@ export interface ClearEvents {
   carpet: { r: number; c: number; delay: number }[];
   /** Treasure chests opened this pass. */
   chests: { r: number; c: number; delay: number }[];
-  created: { r: number; c: number; tile: Tile }[];
+  /** New specials; [from] are the matched cells that merged into it. */
+  created: { r: number; c: number; tile: Tile; from: Pos[] }[];
   acts: Act[];
   groups: number;
   score: number;
@@ -571,6 +576,8 @@ export class Board {
     const spread = new Map<number, number>();
     /** Whether the match or booster being processed touches carpet. */
     let onCarpet = false;
+    /** The act being processed, so chained boosters know what set them off. */
+    let source: Act | null = null;
     const activated = new Set<number>();
     const chosen = new Set<number>();
     const queue: Act[] = [];
@@ -599,7 +606,7 @@ export class Board {
       mark(clear, i, delay);
       if (t.special !== 'none' && !activated.has(t.id)) {
         activated.add(t.id);
-        queue.push({ kind: t.special, r, c, delay: delay + 0.05 });
+        queue.push({ kind: t.special, r, c, delay: delay + 0.05, from: source ? [source.r, source.c] : undefined });
       }
     };
     const taken = () => new Set([...clear.keys(), ...boxHit.keys(), ...iceHit.keys(), ...chosen]);
@@ -632,8 +639,10 @@ export class Board {
       done.push(a);
       // A booster fired from carpet lays carpet everywhere it clears.
       onCarpet = this.inside(a.r, a.c) && this.cells[a.r][a.c].carpet;
+      source = a;
       this.runAct(a, hit, queue, taken, chosen);
       onCarpet = false;
+      source = null;
     }
     return this.apply(groups, clear, boxHit, iceHit, spread, done, cascade);
   }
@@ -694,12 +703,14 @@ export class Board {
         const color = a.kind === 'light' && a.color !== undefined && a.color >= 0 ? a.color : this.mostCommon(skip);
         a.color = color;
         a.targets = [];
+        if (a.kind === 'lightConvert') a.converted = [];
         let k = 0;
         for (let rr = 0; rr < this.rows; rr++) {
           for (let cc = 0; cc < this.cols; cc++) {
             const t = this.cells[rr][cc].tile;
             if (!t || t.item || t.special !== 'none' || t.color !== color || skip.has(rr * this.cols + cc)) continue;
             a.targets.push([rr, cc]);
+            if (a.kind === 'lightConvert' && this.cells[rr][cc].ice > 0) a.converted!.push('none');
             if (a.kind === 'lightConvert' && this.cells[rr][cc].ice === 0) {
               t.special = isRocket(a.carry ?? 'none')
                 ? this.rng.next() < 0.5
@@ -708,6 +719,7 @@ export class Board {
                 : a.carry && a.carry !== 'none'
                   ? a.carry
                   : 'bomb';
+              a.converted!.push(t.special);
               hit(rr, cc, d + 0.35 + k * 0.04);
             } else {
               hit(rr, cc, d + 0.15 + k * 0.02);
@@ -863,7 +875,7 @@ export class Board {
       const [r, c] = pos;
       const tile = this.newTile(-1, g.special);
       this.cells[r][c].tile = tile;
-      ev.created.push({ r, c, tile });
+      ev.created.push({ r, c, tile, from: g.cells });
     }
     ev.score =
       ev.cleared.length * POINTS.tile * (cascade + 1) +

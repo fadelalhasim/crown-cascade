@@ -1,0 +1,141 @@
+import { FEEL, type Quality } from './feelConfig';
+
+/**
+ * Feel/presentation settings. Stored under their own key so the game save
+ * format never changes.
+ */
+
+export type QualityChoice = Quality | 'auto';
+
+interface Stored {
+  quality: QualityChoice;
+  reduceMotion: boolean;
+  vibration: boolean;
+  music: number;
+  sfx: number;
+}
+
+const KEY = 'crown-cascade-settings-v1';
+
+const prefersReduced = (): boolean => {
+  try {
+    return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+};
+
+/** A first guess before any frame has been measured. */
+function guessQuality(): Quality {
+  const nav = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { deviceMemory?: number });
+  const cores = nav?.hardwareConcurrency ?? 4;
+  const mem = nav?.deviceMemory ?? 4;
+  if (cores <= 2 || mem <= 2) return 'low';
+  if (cores <= 4 || mem <= 4) return 'medium';
+  return 'high';
+}
+
+class Settings {
+  quality: QualityChoice = 'auto';
+  /** The user's own toggle; reducedMotion also follows the OS setting. */
+  reduceMotion = false;
+  vibration = true;
+  music = 0.7;
+  sfx = 1;
+  /** Debug toggles to compare with and without each feel feature. */
+  feature = { shake: true, hitStop: true, particles: true, praise: true };
+  /** Tier picked by auto-detection. */
+  private autoTier: Quality = guessQuality();
+  private listeners: (() => void)[] = [];
+
+  /** The tier every effect system should read. */
+  get tier(): Quality {
+    return this.quality === 'auto' ? this.autoTier : this.quality;
+  }
+
+  get reducedMotion(): boolean {
+    return this.reduceMotion || prefersReduced();
+  }
+
+  /** Particle budget for the current tier (fewer with reduced motion). */
+  get particleCap(): number {
+    const cap = FEEL.particles.cap[this.tier];
+    return this.reducedMotion ? Math.round(cap * 0.4) : cap;
+  }
+
+  /** Scales particle counts for the tier; 0 when particles are switched off. */
+  particleScale(): number {
+    if (!this.feature.particles) return 0;
+    const s = FEEL.particles.countScale[this.tier];
+    return this.reducedMotion ? s * 0.5 : s;
+  }
+
+  load(): void {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (!raw) return;
+      const s = JSON.parse(raw) as Partial<Stored>;
+      if (s.quality && ['auto', 'high', 'medium', 'low'].includes(s.quality)) this.quality = s.quality;
+      if (typeof s.reduceMotion === 'boolean') this.reduceMotion = s.reduceMotion;
+      if (typeof s.vibration === 'boolean') this.vibration = s.vibration;
+      if (typeof s.music === 'number' && s.music >= 0 && s.music <= 1) this.music = s.music;
+      if (typeof s.sfx === 'number' && s.sfx >= 0 && s.sfx <= 1) this.sfx = s.sfx;
+    } catch {
+      /* unreadable settings: keep the defaults */
+    }
+  }
+
+  save(): void {
+    const s: Stored = { quality: this.quality, reduceMotion: this.reduceMotion, vibration: this.vibration, music: this.music, sfx: this.sfx };
+    try {
+      localStorage.setItem(KEY, JSON.stringify(s));
+    } catch {
+      /* storage full or blocked */
+    }
+    this.listeners.forEach((l) => l());
+  }
+
+  onChange(fn: () => void): void {
+    this.listeners.push(fn);
+  }
+
+  /**
+   * Auto quality: fed real frame times; steps the tier down when frames stay
+   * slow, and back up a tier when they stay fast for a long while.
+   */
+  private slow = 0;
+  private fast = 0;
+  reportFrame(realDt: number): void {
+    if (this.quality !== 'auto' || realDt <= 0 || realDt > 0.25) return;
+    const order: Quality[] = ['low', 'medium', 'high'];
+    const i = order.indexOf(this.autoTier);
+    if (realDt > FEEL.quality.slowFrame) {
+      this.slow += realDt;
+      this.fast = 0;
+    } else {
+      this.fast += realDt;
+      this.slow = Math.max(0, this.slow - realDt * 0.5);
+    }
+    if (this.slow > FEEL.quality.downAfter && i > 0) {
+      this.autoTier = order[i - 1];
+      this.slow = 0;
+      this.listeners.forEach((l) => l());
+    } else if (this.fast > FEEL.quality.upAfter && i < order.length - 1) {
+      this.autoTier = order[i + 1];
+      this.fast = 0;
+      this.listeners.forEach((l) => l());
+    }
+  }
+
+  /** Short haptic pattern, if allowed. */
+  vibrate(pattern: number | number[]): void {
+    if (!this.vibration) return;
+    try {
+      navigator.vibrate?.(pattern);
+    } catch {
+      /* not supported */
+    }
+  }
+}
+
+export const settings = new Settings();

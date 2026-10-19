@@ -1,0 +1,268 @@
+/**
+ * Every game-feel number in one place: timings (seconds), easing choices,
+ * particle counts and camera strengths. Positions and distances are in cells
+ * unless noted. Tune here; no other file should hard-code a feel value.
+ */
+
+export type Quality = 'high' | 'medium' | 'low';
+
+export const FEEL = {
+  time: {
+    /** Longest frame step; longer gaps (tab switches) are clamped. */
+    maxDt: 1 / 20,
+  },
+
+  quality: {
+    /** A frame slower than this counts as slow for auto quality. */
+    slowFrame: 1 / 45,
+    /** Seconds of mostly slow frames before stepping the tier down. */
+    downAfter: 2.5,
+    /** Seconds of fast frames before trying a higher tier again. */
+    upAfter: 30,
+    /** Devicepixelratio cap per tier (sharpness vs fill rate). */
+    dprCap: { high: 2.5, medium: 2, low: 1.5 } as Record<Quality, number>,
+  },
+
+  camera: {
+    /** Trauma lost per second (shake = trauma²). */
+    traumaDecay: 1.6,
+    /** Noise speed of the shake wobble. */
+    shakeFrequency: 26,
+    /** Offset at full trauma, in cells. */
+    maxShakeOffset: 0.32,
+    /** Rotation at full trauma, in radians. */
+    maxShakeAngle: 0.02,
+    /** How fast zoom and recoil return (per second, exponential). */
+    returnSpeed: 9,
+  },
+
+  touch: {
+    /** Press scale and its duration (ease-out-back). */
+    pressScale: 1.12,
+    pressTime: 0.08,
+    /** How far a tile follows the finger before a swap commits (cells). */
+    dragFollow: 0.25,
+    /** Drag distance that commits a swap (cells). */
+    dragCommit: 0.35,
+    /** Release back to rest. */
+    releaseTime: 0.12,
+  },
+
+  swap: {
+    /** Valid swap duration (ease-in-out-cubic). */
+    time: 0.17,
+    /** Arc height while the tiles pass each other (cells). */
+    arc: 0.12,
+    /** Scale of the leading / trailing tile at the middle of the swap. */
+    leadScale: 1.14,
+    trailScale: 0.9,
+    /** Small settle overshoot at the end (back easing strength). */
+    settleOvershoot: 2.2,
+    settleTime: 0.09,
+  },
+
+  invalid: {
+    /** Tiles travel this fraction of the way, then return (ease-out-back). */
+    reach: 0.5,
+    outTime: 0.09,
+    backTime: 0.16,
+    /** Horizontal nope-shake: amplitude in px and duration. */
+    shakePx: 4,
+    shakeTime: 0.15,
+  },
+
+  fall: {
+    /** Gravity in cells/s² and terminal speed in cells/s. */
+    gravity: 62,
+    maxSpeed: 20,
+    /** Stagger per column and per row (seconds), so falls look natural. */
+    columnStagger: 0.02,
+    rowStagger: 0.022,
+    /** Extra stagger cap so long refills don't wait forever. */
+    maxStagger: 0.22,
+  },
+
+  land: {
+    /** Squash on landing (x, y) and the time to spring back. */
+    squashX: 1.15,
+    squashY: 0.85,
+    time: 0.12,
+    /** Minimum fall distance (cells) that squashes and ticks. */
+    minFall: 0.6,
+    /** Landing ticks per frame at most. */
+    maxTicksPerFrame: 2,
+  },
+
+  refill: {
+    /** New tiles fade/scale in from this size as they enter. */
+    startScale: 0.6,
+    fadeTime: 0.12,
+  },
+
+  idle: {
+    /** Average seconds between random shines on idle tiles. */
+    shineEvery: 1.4,
+    shineTime: 0.55,
+    /** Breathing of special pieces: scale amplitude and speed (rad/s). */
+    breathe: 0.035,
+    breatheSpeed: 3.2,
+  },
+
+  hint: {
+    /** Seconds without input before a hint shows. */
+    after: 5,
+    pulse: 0.07,
+    pulseSpeed: 7,
+    /** How far hinted tiles nudge toward each other (cells). */
+    nudge: 0.09,
+  },
+
+  match: {
+    /** Pre-pop swell and its time. */
+    swell: 1.2,
+    swellTime: 0.06,
+    /** Pop (shrink + fade) time. */
+    popTime: 0.16,
+    shards: 7,
+    sparkles: 4,
+    flashTime: 0.14,
+    ringTime: 0.28,
+    ringRadius: 0.75,
+  },
+
+  merge: {
+    /** Matched tiles pulled toward the new special's cell. */
+    pullTime: 0.15,
+    flashTime: 0.18,
+    /** New special pops in with this overshoot. */
+    appearTime: 0.32,
+    appearOvershoot: 2.6,
+    burst: 16,
+  },
+
+  particles: {
+    /** Hard caps per quality tier. */
+    cap: { high: 1500, medium: 700, low: 250 } as Record<Quality, number>,
+    /** Multiplier on every emitter count per tier. */
+    countScale: { high: 1, medium: 0.6, low: 0.3 } as Record<Quality, number>,
+    gravity: 16,
+  },
+
+  obstacles: {
+    splinters: 9,
+    leaves: 7,
+    iceShards: 10,
+    eggSparkles: 14,
+    carpetRipple: 0.35,
+    chestCoins: 8,
+  },
+
+  rocket: {
+    windUp: 0.08,
+    windUpScale: 1.25,
+    /** Cells per second; must match the logic stagger (1 / 0.035). */
+    speed: 1 / 0.035,
+    trailSparks: 2,
+    shake: 0.18,
+  },
+
+  bomb: {
+    swell: 1.35,
+    swellTime: 0.08,
+    ringTime: 0.42,
+    ringRadius: 2.7,
+    debris: 18,
+    /** Nearby untouched tiles pushed outward (cells) and spring back. */
+    push: 0.16,
+    pushRadius: 3.6,
+    shake: 0.42,
+  },
+
+  propeller: {
+    liftTime: 0.1,
+    /** Must match the logic's PROP_FLIGHT. */
+    flight: 0.45,
+    arcHeight: 1.6,
+    trailEvery: 0.025,
+    diveScale: 1.5,
+    shake: 0.2,
+  },
+
+  light: {
+    chargeTime: 0.16,
+    /** Seconds between beams (logic staggers targets by 0.02-0.04). */
+    beamGap: 0.03,
+    beamLife: 0.26,
+    shake: 0.3,
+  },
+
+  chain: {
+    /** Visual link drawn from a special to one it sets off. */
+    linkTime: 0.18,
+  },
+
+  /** Combo strength tiers: hit-stop, trauma, zoom, flash alpha, vibration. */
+  combos: {
+    small: { hitStop: 0.04, trauma: 0.35, punch: 0.02, flash: 0.18, vibrate: [20] },
+    medium: { hitStop: 0.06, trauma: 0.55, punch: 0.03, flash: 0.28, vibrate: [30, 30, 40] },
+    big: { hitStop: 0.075, trauma: 0.75, punch: 0.035, flash: 0.38, vibrate: [40, 30, 60] },
+    huge: { hitStop: 0.09, trauma: 0.95, punch: 0.04, flash: 0.5, vibrate: [60, 40, 80, 40, 120] },
+  },
+
+  cascade: {
+    /** Each cascade raises match pitch by one step of this scale (semitones). */
+    scale: [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24],
+    /** Effect intensity added per cascade (capped). */
+    intensityStep: 0.08,
+    maxIntensity: 1.6,
+  },
+
+  praise: {
+    /** Seconds the text stays, entrance time and tilt (radians). */
+    hold: 0.9,
+    enter: 0.28,
+    tilt: 0.12,
+    /** Minimum seconds before the same tier can repeat. */
+    repeatGap: 6,
+  },
+
+  score: {
+    floatRise: 0.9,
+    floatTime: 0.8,
+    /** Floats closer than this (cells) within one pass merge into one. */
+    mergeDist: 1.6,
+    /** Score counter roll-up speed (fraction of the gap per second). */
+    rollRate: 8,
+  },
+
+  goals: {
+    flyTime: 0.55,
+    flyStagger: 0.05,
+    /** Max flying icons per pass (more just count). */
+    maxFlying: 14,
+    arc: 0.35,
+  },
+
+  moves: {
+    warnAt: 5,
+  },
+
+  bonus: {
+    bannerTime: 1.0,
+    convertGap: 0.08,
+  },
+
+  win: {
+    starGap: 0.38,
+    starDrop: 0.45,
+    fireworks: 6,
+    coinFly: 10,
+  },
+
+  ui: {
+    pressScale: 0.94,
+    popupIn: 0.32,
+    popupOut: 0.14,
+    counterRoll: 0.6,
+  },
+};

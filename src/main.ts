@@ -8,6 +8,7 @@ import { getLevel } from './levels';
 import { fillLives, formatCountdown, lives, loseLife, nextLifeIn } from './lives';
 import { Renderer, drawBox, drawCarpet, drawChest, drawGrass, drawIce, drawTile } from './render';
 import { load, starsAvailable, store } from './save';
+import { settings } from './feel/settings';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -16,6 +17,8 @@ const sfx = new Sfx();
 sfx.muted = save.muted;
 const canvas = $('board') as HTMLCanvasElement;
 const renderer = new Renderer(canvas);
+settings.load();
+renderer.sfx = sfx;
 let game: Game | null = null;
 
 const now = () => Date.now();
@@ -223,6 +226,51 @@ function showTips(): void {
   );
 }
 
+// ------------------------------------------------------------------ settings
+
+const QUALITY_LABEL: Record<string, string> = { auto: 'تلقائي', high: 'عالية', medium: 'متوسطة', low: 'منخفضة' };
+
+/** Presentation settings (kept apart from the game save). */
+function openSettings(): void {
+  const row = (label: string, value: string, id: string) =>
+    `<li><span>${label}</span><button class="btn small purple" data-set="${id}">${value}</button></li>`;
+  const panel = openModal(
+    '<h2>الإعدادات</h2><ul class="tasks settings">' +
+      row('جودة المؤثرات', QUALITY_LABEL[settings.quality] + (settings.quality === 'auto' ? ` (${QUALITY_LABEL[settings.tier]})` : ''), 'quality') +
+      row('تقليل الحركة', settings.reduceMotion ? 'مفعّل' : 'متوقف', 'motion') +
+      row('الاهتزاز', settings.vibration ? 'مفعّل' : 'متوقف', 'vibration') +
+      row('الصوت', save.muted ? 'مكتوم' : 'مفعّل', 'sound') +
+      '</ul>',
+    [{ label: 'تم', cls: 'green', onClick: closeModal }],
+  );
+  panel.querySelectorAll<HTMLButtonElement>('[data-set]').forEach((btn) => {
+    btn.onclick = () => {
+      sfx.click();
+      const order = ['auto', 'high', 'medium', 'low'] as const;
+      switch (btn.dataset.set) {
+        case 'quality':
+          settings.quality = order[(order.indexOf(settings.quality) + 1) % order.length];
+          break;
+        case 'motion':
+          settings.reduceMotion = !settings.reduceMotion;
+          break;
+        case 'vibration':
+          settings.vibration = !settings.vibration;
+          if (settings.vibration) settings.vibrate(30);
+          break;
+        case 'sound':
+          save.muted = sfx.muted = !save.muted;
+          store(save);
+          renderTopbar();
+          break;
+      }
+      settings.save();
+      renderer.resize();
+      openSettings();
+    };
+  });
+}
+
 // ------------------------------------------------------------------ lives
 
 function noLives(then?: () => void): void {
@@ -384,12 +432,12 @@ const ui: GameUI = {
     const moves = $('moves');
     moves.textContent = String(g.moves);
     moves.classList.toggle('low', g.moves <= 5);
-    $('score').textContent = String(g.score);
-    g.board.goals.forEach((goal, i) => {
+    $('score').textContent = String(g.shownScore);
+    g.shownGoals.forEach((remaining, i) => {
       const el = goalEls[i];
       if (!el) return;
-      const done = goal.remaining <= 0;
-      el.count.textContent = done ? '✓' : String(goal.remaining);
+      const done = remaining <= 0;
+      el.count.textContent = done ? '✓' : String(remaining);
       el.item.classList.toggle('done', done);
     });
     updateBoosters();
@@ -626,6 +674,7 @@ $('tasks-btn').onclick = () => (sfx.click(), openTasks());
 $('area-prev').onclick = () => browseArea(-1);
 $('area-next').onclick = () => browseArea(1);
 $('lives-pill').onclick = () => (sfx.click(), noLives());
+$('settings-btn').onclick = () => (sfx.click(), openSettings());
 $('mute').onclick = () => {
   save.muted = sfx.muted = !save.muted;
   store(save);
@@ -635,15 +684,7 @@ $('pause').onclick = () => {
   sfx.click();
   openModal('<h2>متوقف مؤقتاً</h2>', [
     { label: 'متابعة', cls: 'green', onClick: closeModal },
-    {
-      label: save.muted ? 'تشغيل الصوت' : 'كتم الصوت',
-      cls: 'purple',
-      onClick: () => {
-        save.muted = sfx.muted = !save.muted;
-        store(save);
-        closeModal();
-      },
-    },
+    { label: 'الإعدادات', cls: 'purple', onClick: openSettings },
     {
       label: 'الخروج (تخسر روحاً)',
       cls: 'red',
@@ -668,11 +709,11 @@ document.addEventListener('visibilitychange', () => {
 
 let last = performance.now();
 function loop(time: number): void {
-  const dt = Math.min(0.05, (time - last) / 1000);
+  const real = (time - last) / 1000;
   last = time;
   if (game) {
+    const dt = renderer.frame(real);
     game.update(dt);
-    renderer.frame(dt);
   }
   requestAnimationFrame(loop);
 }
@@ -688,3 +729,15 @@ if (abandoned !== null) {
   onModalClose = showTips;
 }
 requestAnimationFrame(loop);
+
+// Dev-only handle for automated checks in the browser console.
+if (import.meta.env.DEV) {
+  (window as unknown as { __cc: unknown }).__cc = {
+    get game() {
+      return game;
+    },
+    renderer,
+    settings,
+    save,
+  };
+}
