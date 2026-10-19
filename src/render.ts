@@ -189,7 +189,7 @@ export class Renderer {
 
   // -------------------------------------------------------------- setup
 
-  setBoard(board: Board): void {
+  setBoard(board: Board, intro = true): void {
     this.board = board;
     this.vm = new ViewModel(board);
     this.tweens.clear();
@@ -216,6 +216,10 @@ export class Renderer {
     this.syncObstacles();
     // Opening drop: every tile falls in from above, column by column.
     for (const t of this.vm.tiles.values()) {
+      if (!intro) {
+        this.addTile(t.id, t.color, t.special, t.item, t.c, t.r);
+        continue;
+      }
       const v = this.addTile(t.id, t.color, t.special, t.item, t.c, t.r - board.rows - 1);
       v.enter = 0;
       this.startFall(v, t.c, t.r, t.c * 0.035 + (board.rows - t.r) * 0.012);

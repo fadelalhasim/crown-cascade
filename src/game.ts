@@ -63,6 +63,8 @@ export class Game {
   movesAtWin = 0;
   /** True during the win bonus, which a tap can skip. */
   inBonus = false;
+  /** Debug sandbox: no win, lose or dead-board checks. */
+  sandbox = false;
   private selected: Pos | null = null;
   private idle = 0;
 
@@ -150,6 +152,12 @@ export class Game {
     this.moves += n;
     this.ended = false;
     this.ui.hud(this);
+  }
+
+  /** Debug sandbox: fires any act directly (no move spent). */
+  debugAct(act: Act): void {
+    if (this.busy) return;
+    void this.run(resolveCascade(this.board, [act], []).events, false);
   }
 
   async shuffleBooster(): Promise<void> {
@@ -243,7 +251,7 @@ export class Game {
   }
 
   private async afterTurn(): Promise<void> {
-    if (this.disposed) return;
+    if (this.disposed || this.sandbox) return;
     if (this.board.goalsDone()) {
       await this.victory();
       return;

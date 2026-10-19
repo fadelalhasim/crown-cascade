@@ -11,6 +11,8 @@ import { load, starsAvailable, store } from './save';
 import { settings } from './feel/settings';
 import { FEEL } from './feel/feelConfig';
 import { Overlay } from './feel/overlay';
+import { frameStats, initDebug } from './debug';
+import type { Rng } from './rng';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -914,6 +916,7 @@ let last = performance.now();
 function loop(time: number): void {
   const real = (time - last) / 1000;
   last = time;
+  frameStats.push(real);
   if (game) {
     const dt = renderer.frame(real);
     game.update(dt);
@@ -940,6 +943,28 @@ if (abandoned !== null) {
   onModalClose = showTips;
 }
 requestAnimationFrame(loop);
+
+// Debug menu: always in dev, and in any build with ?debug in the URL.
+if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
+  initDebug({
+    renderer,
+    sfx,
+    game: () => game,
+    startSandbox(def: LevelDef, rng: Rng) {
+      if (game) game.disposed = true;
+      show('play');
+      $('level-label').textContent = 'Sandbox';
+      goalsInFlight = [];
+      game = new Game(def, renderer, sfx, ui, [], rng);
+      game.sandbox = true;
+      $('goals').innerHTML = '';
+      goalEls = [];
+      buildBoosters();
+      ui.hud(game);
+      return game;
+    },
+  });
+}
 
 // Dev-only handle for automated checks in the browser console.
 if (import.meta.env.DEV) {
