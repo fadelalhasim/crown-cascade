@@ -9,6 +9,7 @@ import { fillLives, formatCountdown, lives, loseLife, nextLifeIn } from './lives
 import { Renderer, drawBox, drawCarpet, drawChest, drawGrass, drawIce, drawTile } from './render';
 import { load, starsAvailable, store } from './save';
 import { settings } from './feel/settings';
+import { FEEL } from './feel/feelConfig';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -644,13 +645,15 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!cell || !game) return;
   press = { cell, x: e.clientX, y: e.clientY, swiped: false };
   canvas.setPointerCapture(e.pointerId);
+  game.onPress(cell);
 });
 
 canvas.addEventListener('pointermove', (e) => {
   if (!press || press.swiped || !game) return;
   const dx = e.clientX - press.x;
   const dy = e.clientY - press.y;
-  if (Math.max(Math.abs(dx), Math.abs(dy)) < renderer.cell * 0.35) return;
+  game.onDrag(dx / renderer.cell, dy / renderer.cell);
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < renderer.cell * FEEL.touch.dragCommit) return;
   press.swiped = true;
   const [r, c] = press.cell;
   const to: [number, number] = Math.abs(dx) > Math.abs(dy) ? [r, c + Math.sign(dx)] : [r + Math.sign(dy), c];
@@ -658,11 +661,15 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 const endPress = () => {
+  game?.onRelease();
   if (press && !press.swiped && game) game.onTap(press.cell);
   press = null;
 };
 canvas.addEventListener('pointerup', endPress);
-canvas.addEventListener('pointercancel', () => (press = null));
+canvas.addEventListener('pointercancel', () => {
+  game?.onRelease();
+  press = null;
+});
 
 document.addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
 window.addEventListener('resize', () => renderer.resize());

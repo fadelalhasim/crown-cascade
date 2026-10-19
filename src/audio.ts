@@ -102,6 +102,16 @@ export class Sfx {
     src.stop(t0 + dur + 0.02);
   }
 
+  /** Finger down on a tile. */
+  touch(): void {
+    this.tone(1500, 0.035, { type: 'sine', vol: 0.05, to: 1900 });
+  }
+
+  /** A tile landing; [strength] 0-1 grows with the fall. */
+  land(strength: number): void {
+    this.tone(180 + strength * 60, 0.06, { type: 'sine', vol: 0.03 + strength * 0.05, to: 110 });
+  }
+
   click(): void {
     this.tone(820, 0.06, { type: 'triangle', vol: 0.08 });
   }

@@ -3,7 +3,7 @@ import type { Act, Board, ClearEvents, Pos, Special } from './board';
 import type { Sfx } from './audio';
 import { Camera } from './feel/camera';
 import { Clock } from './feel/clock';
-import { ease } from './feel/ease';
+import { backOut, ease } from './feel/ease';
 import { FEEL } from './feel/feelConfig';
 import { Particles, type Emit } from './feel/particles';
 import { settings } from './feel/settings';
@@ -49,8 +49,14 @@ class TileView {
   /** Offsets in cells (shakes, nudges, pushes). */
   ox = 0;
   oy = 0;
-  /** Extra brightness 0-1 (idle shine, press glow). */
+  /** Idle shine (1 → 0 while it sweeps). */
   shine = 0;
+  /** Touch: 0 rest → 1 fully pressed. */
+  press = 0;
+  /** Extra scale while swapping (lead tile grows, trailing tile shrinks). */
+  lift = 1;
+  /** Refill entrance 0 → 1 (fade and scale in). */
+  enter = 1;
   [key: string]: unknown;
 }
 
@@ -105,7 +111,18 @@ export class Renderer {
   private skipping = false;
   /** True while a list of events is playing. */
   playing = false;
+  /** The event being played (debug overlay). */
+  current = "";
   private flash = 0;
+  /** The tile under the finger. */
+  private pressed: TileView | null = null;
+  /** Running custom animations (swap arcs, nope shakes). */
+  private motions: { p: number; done: boolean; step: () => void }[] = [];
+  private landTicks = 0;
+  /** Watchdog: seconds playback has waited with nothing animating. */
+  private stall = 0;
+  private stallWake: (() => void) | null = null;
+  private shineIn = 1;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -127,6 +144,8 @@ export class Renderer {
     this.fallWaiters = [];
     this.skipping = false;
     this.playing = false;
+    this.pressed = null;
+    this.motions = [];
     for (const t of this.tiles.values()) this.pool.push(t);
     this.tiles.clear();
     this.holes = board.cells.map((row) => row.map((c) => c.hole));
@@ -135,6 +154,7 @@ export class Renderer {
     // Opening drop: every tile falls in from above, column by column.
     for (const t of this.vm.tiles.values()) {
       const v = this.addTile(t.id, t.color, t.special, t.item, t.c, t.r - board.rows - 1);
+      v.enter = 0;
       this.startFall(v, t.c, t.r, t.c * 0.035 + (board.rows - t.r) * 0.012);
     }
     this.resize();
@@ -195,7 +215,8 @@ export class Renderer {
     v.wait = 0;
     v.falling = false;
     v.scale = v.sx = v.sy = v.alpha = 1;
-    v.rot = v.ox = v.oy = v.shine = 0;
+    v.rot = v.ox = v.oy = v.shine = v.press = 0;
+    v.lift = v.enter = 1;
     this.tiles.set(id, v);
     return v;
   }
@@ -206,6 +227,7 @@ export class Renderer {
     this.tiles.delete(id);
     this.tweens.kill(v);
     if (v.falling) this.landed(v);
+    if (this.pressed === v) this.pressed = null;
     this.pool.push(v);
     return v;
   }
@@ -251,6 +273,82 @@ export class Renderer {
 
   private waits = new Set<() => void>();
 
+  // -------------------------------------------------------------- touch
+
+  /** Finger down on a cell: the tile lifts with a glow. Returns whether a tile reacted. */
+  press(p: Pos): boolean {
+    this.release();
+    const vm = this.vm;
+    if (!vm || this.playing) return false;
+    const id = vm.idAt(p[0], p[1]);
+    const v = id === null ? undefined : this.tiles.get(id);
+    if (!v || v.falling || vm.ice[p[0]][p[1]] > 0) return false;
+    this.pressed = v;
+    this.tweens.kill(v, 'press');
+    this.tweens.to(v, 'press', 1, FEEL.touch.pressTime, { ease: ease.backOut });
+    return true;
+  }
+
+  /** The finger moved by (dx, dy) cells: the tile follows a little along the main axis. */
+  drag(dx: number, dy: number): void {
+    const v = this.pressed;
+    if (!v) return;
+    const max = FEEL.touch.dragFollow;
+    this.tweens.kill(v, 'ox');
+    this.tweens.kill(v, 'oy');
+    // Rubber band: follows freely at first, then resists.
+    const band = (d: number) => Math.sign(d) * max * (1 - Math.exp(-Math.abs(d) / max));
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      v.ox = band(dx);
+      v.oy = 0;
+    } else {
+      v.oy = band(dy);
+      v.ox = 0;
+    }
+  }
+
+  /** Finger up (or the swap took over): the tile settles back. */
+  release(): void {
+    const v = this.pressed;
+    if (!v) return;
+    this.pressed = null;
+    const t = FEEL.touch.releaseTime;
+    this.tweens.kill(v, 'press');
+    this.tweens.to(v, 'press', 0, t, { ease: ease.quadOut });
+    if (v.ox || v.oy) {
+      this.tweens.to(v, 'ox', 0, t, { ease: ease.backOut });
+      this.tweens.to(v, 'oy', 0, t, { ease: ease.backOut });
+    }
+  }
+
+  /** Runs [step] every frame while p eases 0 → 1 over [dur]. */
+  private motion(dur: number, curve: (t: number) => number, step: (p: number) => void): Promise<void> {
+    return new Promise((done) => {
+      const m = { p: 0, done: false, step: () => step(m.p) };
+      this.motions.push(m);
+      this.tweens.to(m, 'p', 1, dur, {
+        ease: curve,
+        onComplete: () => {
+          step(1);
+          m.done = true;
+          done();
+        },
+      });
+    });
+  }
+
+  /** Takes a tile out of the player's hand, keeping where it is on screen. */
+  private takeFromHand(v: TileView): void {
+    if (this.pressed === v) this.pressed = null;
+    this.tweens.kill(v, 'ox');
+    this.tweens.kill(v, 'oy');
+    this.tweens.kill(v, 'press');
+    v.x += v.ox;
+    v.y += v.oy;
+    v.ox = v.oy = 0;
+    if (v.press > 0) this.tweens.to(v, 'press', 0, FEEL.swap.time, { ease: ease.quadOut });
+  }
+
   // -------------------------------------------------------------- playback
 
   /** Plays a move's events in order. Resolves when the board is still again. */
@@ -265,7 +363,8 @@ export class Renderer {
           hooks.skipped?.(rest);
           break;
         }
-        await this.playEvent(events[i], hooks);
+        this.current = events[i].type;
+        await Promise.race([this.playEvent(events[i], hooks), new Promise<void>((res) => (this.stallWake = res))]);
       }
     } finally {
       this.playing = false;
@@ -313,7 +412,6 @@ export class Renderer {
         const b = this.tiles.get(vm.idAt(e.b[0], e.b[1])!)!;
         this.sfx?.swap();
         await this.animSwapBack(a, b, e.a, e.b);
-        this.sfx?.invalid();
         break;
       }
       case 'pass': {
@@ -375,29 +473,68 @@ export class Renderer {
     }
   }
 
-  private animSwap(a: TileView, b: TileView, aTo: Pos, bTo: Pos): Promise<void> {
-    const t = FEEL.swap.time;
-    return new Promise((done) => {
-      this.tweens.to(a, 'x', aTo[1], t, { ease: ease.cubicInOut });
-      this.tweens.to(a, 'y', aTo[0], t, { ease: ease.cubicInOut });
-      this.tweens.to(b, 'x', bTo[1], t, { ease: ease.cubicInOut });
-      this.tweens.to(b, 'y', bTo[0], t, { ease: ease.cubicInOut, onComplete: done });
+  /** The dragged tile [a] leads (grows, arcs one way); [b] trails (shrinks, arcs the other). */
+  private async animSwap(a: TileView, b: TileView, aTo: Pos, bTo: Pos): Promise<void> {
+    const S = FEEL.swap;
+    this.takeFromHand(a);
+    this.takeFromHand(b);
+    const [ax, ay, bx, by] = [a.x, a.y, b.x, b.y];
+    const horizontal = aTo[0] === bTo[0];
+    await this.motion(S.time, ease.cubicInOut, (p) => {
+      a.x = ax + (aTo[1] - ax) * p;
+      a.y = ay + (aTo[0] - ay) * p;
+      b.x = bx + (bTo[1] - bx) * p;
+      b.y = by + (bTo[0] - by) * p;
+      const arc = Math.sin(p * Math.PI);
+      if (horizontal) {
+        a.oy = -arc * S.arc;
+        b.oy = arc * S.arc;
+      } else {
+        a.ox = -arc * S.arc;
+        b.ox = arc * S.arc;
+      }
+      a.lift = 1 + (S.leadScale - 1) * arc;
+      b.lift = 1 + (S.trailScale - 1) * arc;
     });
+    // Settle: a small squash that springs back with overshoot.
+    for (const v of [a, b]) {
+      v.sx = horizontal ? 0.92 : 1.08;
+      v.sy = horizontal ? 1.08 : 0.92;
+      this.tweens.to(v, 'sx', 1, S.settleTime, { ease: backOut(S.settleOvershoot) });
+      this.tweens.to(v, 'sy', 1, S.settleTime, { ease: backOut(S.settleOvershoot) });
+    }
   }
 
-  private animSwapBack(a: TileView, b: TileView, aHome: Pos, bHome: Pos): Promise<void> {
-    const out = FEEL.invalid.outTime;
-    const back = FEEL.invalid.backTime;
-    const reach = FEEL.invalid.reach;
-    return new Promise((done) => {
-      const mid = (p: number, q: number) => p + (q - p) * reach;
-      this.tweens.to(a, 'x', mid(aHome[1], bHome[1]), out, { ease: ease.quadOut }).then(a, 'x', aHome[1], back, { ease: ease.backOut });
-      this.tweens.to(a, 'y', mid(aHome[0], bHome[0]), out, { ease: ease.quadOut }).then(a, 'y', aHome[0], back, { ease: ease.backOut });
-      this.tweens.to(b, 'x', mid(bHome[1], aHome[1]), out, { ease: ease.quadOut }).then(b, 'x', bHome[1], back, { ease: ease.backOut });
-      this.tweens
-        .to(b, 'y', mid(bHome[0], aHome[0]), out, { ease: ease.quadOut })
-        .then(b, 'y', bHome[0], back, { ease: ease.backOut, onComplete: done });
+  /** Tries the swap halfway, comes back with overshoot, then a small "nope" shake. */
+  private async animSwapBack(a: TileView, b: TileView, aHome: Pos, bHome: Pos): Promise<void> {
+    const I = FEEL.invalid;
+    this.takeFromHand(a);
+    this.takeFromHand(b);
+    const [ax, ay, bx, by] = [a.x, a.y, b.x, b.y];
+    const amx = aHome[1] + (bHome[1] - aHome[1]) * I.reach;
+    const amy = aHome[0] + (bHome[0] - aHome[0]) * I.reach;
+    const bmx = bHome[1] + (aHome[1] - bHome[1]) * I.reach;
+    const bmy = bHome[0] + (aHome[0] - bHome[0]) * I.reach;
+    await this.motion(I.outTime, ease.quadOut, (p) => {
+      a.x = ax + (amx - ax) * p;
+      a.y = ay + (amy - ay) * p;
+      b.x = bx + (bmx - bx) * p;
+      b.y = by + (bmy - by) * p;
     });
+    this.sfx?.invalid();
+    await this.motion(I.backTime, ease.backOut, (p) => {
+      a.x = amx + (aHome[1] - amx) * p;
+      a.y = amy + (aHome[0] - amy) * p;
+      b.x = bmx + (bHome[1] - bmx) * p;
+      b.y = bmy + (bHome[0] - bmy) * p;
+    });
+    const amp = I.shakePx / this.cell;
+    await this.motion(I.shakeTime, ease.linear, (p) => {
+      const wob = Math.sin(p * Math.PI * 6) * (1 - p) * amp;
+      a.ox = wob;
+      b.ox = wob;
+    });
+    a.ox = b.ox = 0;
   }
 
   /** Schedules everything one clearing pass shows; returns how long it takes to settle. */
@@ -476,14 +613,31 @@ export class Renderer {
     return last + 0.24;
   }
 
+  /**
+   * Gravity with a natural stagger: columns start in a wave from the middle of
+   * the action, and within a column the lowest tiles start first.
+   */
   private playFall(e: Extract<MoveEvent, { type: 'fall' }>): void {
+    const F = FEEL.fall;
+    const jobs: { v: TileView; r: number; c: number }[] = [];
     for (const m of e.moves) {
       const v = this.tiles.get(m.id);
-      if (v) this.startFall(v, m.to[1], m.to[0], 0);
+      if (v) jobs.push({ v, r: m.to[0], c: m.to[1] });
     }
     for (const s of e.spawns) {
       const v = this.addTile(s.id, s.color, s.special, s.item, s.c, s.startRow);
-      this.startFall(v, s.c, s.r, 0);
+      v.enter = 0;
+      jobs.push({ v, r: s.r, c: s.c });
+    }
+    if (!jobs.length) return;
+    const mid = jobs.reduce((sum, j) => sum + j.c, 0) / jobs.length;
+    jobs.sort((p, q) => q.r - p.r);
+    const perColumn = new Map<number, number>();
+    for (const j of jobs) {
+      const k = perColumn.get(j.c) ?? 0;
+      perColumn.set(j.c, k + 1);
+      const wait = Math.min(F.maxStagger, Math.abs(j.c - mid) * F.columnStagger + k * F.rowStagger);
+      this.startFall(j.v, j.c, j.r, wait);
     }
   }
 
@@ -539,6 +693,18 @@ export class Renderer {
 
   private update(dt: number): void {
     this.tweens.update(dt);
+    if (this.motions.length) {
+      let n = 0;
+      for (const m of this.motions) {
+        if (m.done) continue;
+        m.step();
+        this.motions[n++] = m;
+      }
+      this.motions.length = n;
+    }
+    this.landTicks = 0;
+    this.idleShine(dt);
+    this.watchdog(dt);
     this.camera.update(dt);
     this.particles.cap = settings.particleCap;
     this.particles.update(dt);
@@ -552,20 +718,27 @@ export class Renderer {
       }
       v.vy = Math.min(v.vy + F.gravity * dt, F.maxSpeed);
       v.y += v.vy * dt;
+      if (v.enter < 1 && v.y > -1) v.enter = Math.min(1, v.enter + dt / FEEL.refill.fadeTime);
       const span = v.ty - v.fy0;
       const p = span > 0 ? Math.min(1, (v.y - v.fy0) / span) : 1;
       v.x = v.fx0 + (v.tx - v.fx0) * p;
       if (v.y >= v.ty) {
-        const hard = v.vy > 4;
+        const dist = v.ty - v.fy0;
         v.y = v.ty;
         v.x = v.tx;
         v.vy = 0;
+        v.enter = 1;
         this.landed(v);
-        if (hard) {
-          v.sx = FEEL.land.squashX;
-          v.sy = FEEL.land.squashY;
-          this.tweens.to(v, 'sx', 1, FEEL.land.time, { ease: ease.backOut });
-          this.tweens.to(v, 'sy', 1, FEEL.land.time, { ease: ease.backOut });
+        if (dist >= FEEL.land.minFall) {
+          const L = FEEL.land;
+          v.sx = L.squashX;
+          v.sy = L.squashY;
+          this.tweens.to(v, 'sx', 1, L.time, { ease: ease.backOut });
+          this.tweens.to(v, 'sy', 1, L.time, { ease: ease.backOut });
+          if (this.landTicks < L.maxTicksPerFrame) {
+            this.landTicks++;
+            this.sfx?.land(Math.min(1, dist / 5));
+          }
         }
       }
     }
@@ -818,20 +991,42 @@ export class Renderer {
     const shadow = this.sprites.shadow();
     const box = s * TILE_BOX;
     const hint = this.hint;
+    const H = FEEL.hint;
+    const I = FEEL.idle;
+    const pressScale = FEEL.touch.pressScale - 1;
+    const refillScale = FEEL.refill.startScale;
+    // Hint: both tiles pulse and nudge toward each other.
+    const hintWave = 0.5 - 0.5 * Math.cos(this.time * H.pulseSpeed);
+    let glows = 0;
     for (const v of this.tiles.values()) {
       if (v.y < -1.2) continue;
-      let sc = v.scale;
-      if (hint && ((hint[0][0] === v.ty && hint[0][1] === v.tx) || (hint[1][0] === v.ty && hint[1][1] === v.tx)) && !v.falling) {
-        sc *= 1 + FEEL.hint.pulse * Math.sin(this.time * FEEL.hint.pulseSpeed);
+      let sc = v.scale * v.lift * (1 + pressScale * v.press);
+      let nx = 0;
+      let ny = 0;
+      if (hint && !v.falling) {
+        const k = hint[0][0] === v.ty && hint[0][1] === v.tx ? 0 : hint[1][0] === v.ty && hint[1][1] === v.tx ? 1 : -1;
+        if (k >= 0) {
+          sc *= 1 + H.pulse * hintWave;
+          const o = hint[1 - k];
+          nx = (o[1] - v.tx) * H.nudge * hintWave;
+          ny = (o[0] - v.ty) * H.nudge * hintWave;
+          glows++;
+        }
       }
-      if (sc <= 0.01 || v.alpha <= 0.01) continue;
-      const px = (v.x + v.ox + 0.5) * s;
-      const py = (v.y + v.oy + 0.5) * s;
-      ctx.globalAlpha = v.alpha;
+      if (v.special !== 'none' && !v.item) sc *= 1 + I.breathe * Math.sin(this.time * I.breatheSpeed + v.id * 1.7);
+      if (v.enter < 1) sc *= refillScale + (1 - refillScale) * v.enter;
+      const alpha = v.alpha * (v.enter < 1 ? v.enter : 1);
+      if (sc <= 0.01 || alpha <= 0.01) continue;
+      const px = (v.x + v.ox + nx + 0.5) * s;
+      // Squash keeps the tile's bottom on the floor.
+      const py = (v.y + v.oy + ny + 0.5) * s + (1 - v.sy) * s * 0.4;
+      ctx.globalAlpha = alpha;
       ctx.drawImage(shadow, px - s / 2, py + s * 0.3, s, s * 0.3);
       this.drawPiece(ctx, v.color, v.special, v.item, px, py, sc * v.sx, sc * v.sy, v.rot, box);
+      if (v.press > 0.01 || v.shine > 0.01) glows++;
     }
     ctx.globalAlpha = 1;
+    if (glows) this.drawGlows(ctx, hintWave);
 
     for (const d of this.dying) {
       const p = Math.max(0, d.t / FEEL.match.popTime);
@@ -853,10 +1048,12 @@ export class Renderer {
 
     if (this.selected) {
       const [r, c] = this.selected;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+      ctx.globalAlpha = 0.75 + 0.25 * Math.sin(this.time * 8);
+      ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = s * 0.07;
       roundRect(ctx, c * s + s * 0.06, r * s + s * 0.06, s * 0.88, s * 0.88, s * 0.18);
       ctx.stroke();
+      ctx.globalAlpha = 1;
     }
 
     for (const f of this.fx) if (f.t >= 0) f.draw(ctx, Math.min(1, f.t / f.dur));
@@ -869,6 +1066,61 @@ export class Renderer {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       ctx.globalAlpha = 1;
+    }
+  }
+
+  /**
+   * Safety net: if playback ever waits while nothing is animating, move on
+   * rather than locking input forever (and say so in the console).
+   */
+  private watchdog(dt: number): void {
+    const quiet = !this.tweens.count && !this.motions.length && !this.falling && !this.dying.length && !this.waits.size;
+    this.stall = this.playing && quiet ? this.stall + dt : 0;
+    if (this.stall > 0.75 && this.stallWake) {
+      console.warn('[renderer] playback stalled on', this.current, '- continuing');
+      this.stall = 0;
+      const wake = this.stallWake;
+      this.stallWake = null;
+      wake();
+    }
+  }
+
+  /** Additive glows: press ring, idle shines and the hint. */
+  private drawGlows(ctx: Ctx, hintWave: number): void {
+    const s = this.cell;
+    const glow = this.sprites.glow();
+    const hint = this.hint;
+    ctx.globalCompositeOperation = 'lighter';
+    for (const v of this.tiles.values()) {
+      let a = 0;
+      if (v.press > 0.01) a = Math.max(a, 0.45 * v.press);
+      if (v.shine > 0.01) a = Math.max(a, 0.5 * Math.sin((1 - v.shine) * Math.PI));
+      if (hint && !v.falling && ((hint[0][0] === v.ty && hint[0][1] === v.tx) || (hint[1][0] === v.ty && hint[1][1] === v.tx))) {
+        a = Math.max(a, 0.12 + 0.28 * hintWave);
+      }
+      if (a <= 0.01) continue;
+      const w = s * 1.35;
+      ctx.globalAlpha = a;
+      ctx.drawImage(glow, (v.x + v.ox + 0.5) * s - w / 2, (v.y + v.oy + 0.5) * s - w / 2, w, w);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Now and then a random resting tile catches the light, so the board never looks dead. */
+  private idleShine(dt: number): void {
+    this.shineIn -= dt;
+    if (this.shineIn > 0) return;
+    const I = FEEL.idle;
+    this.shineIn = I.shineEvery * (0.5 + Math.random());
+    if (this.playing || settings.reducedMotion || !this.tiles.size) return;
+    let k = Math.floor(Math.random() * this.tiles.size);
+    for (const v of this.tiles.values()) {
+      if (k-- > 0) continue;
+      if (v.falling || v.shine > 0) return;
+      v.shine = 1;
+      this.tweens.to(v, 'shine', 0, I.shineTime, { ease: ease.linear });
+      return;
     }
   }
 

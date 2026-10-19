@@ -116,6 +116,22 @@ export class Game {
     this.select(this.board.tileAt(p) && !samePos(this.selected, p) ? p : null);
   }
 
+  /** Finger down: the tile reacts right away (presentation only). */
+  onPress(p: Pos): void {
+    if (this.busy || this.ended || this.inBonus) return;
+    if (this.view.press(p)) this.sfx.touch();
+  }
+
+  /** Finger moving (in cells, relative to where it went down). */
+  onDrag(dx: number, dy: number): void {
+    if (this.busy || this.ended) return;
+    this.view.drag(dx, dy);
+  }
+
+  onRelease(): void {
+    this.view.release();
+  }
+
   onSwipe(from: Pos, to: Pos): void {
     if (this.busy || this.ended || this.mode) return;
     this.poke();
