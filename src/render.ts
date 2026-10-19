@@ -222,6 +222,10 @@ export class Renderer {
   /** Per-cell obstacle wobble (1 → 0 after a hit) and carpet unroll (0 → 1). */
   private jolt: number[][] = [];
   private unroll: number[][] = [];
+  /** Recent playback steps, printed if the watchdog ever fires. */
+  private trace: string[] = [];
+  /** Resolvers of running motions, released if tweens are cleared (snap/setBoard). */
+  private motionDone = new Set<() => void>();
   /** Watchdog: seconds playback has waited with nothing animating. */
   private stall = 0;
   private stallWake: (() => void) | null = null;
@@ -251,6 +255,8 @@ export class Renderer {
     this.board = board;
     this.vm = new ViewModel(board);
     this.tweens.clear();
+    this.releaseMotions();
+    this.trace = [];
     this.particles.clear();
     this.camera.reset();
     this.dying = [];
@@ -484,16 +490,27 @@ export class Renderer {
   private motion(dur: number, curve: (t: number) => number, step: (p: number) => void): Promise<void> {
     return new Promise((done) => {
       const m = { p: 0, done: false, step: (_dt: number) => step(m.p) };
+      const finish = () => {
+        this.motionDone.delete(finish);
+        if (m.done) return;
+        m.done = true;
+        done();
+      };
+      this.motionDone.add(finish);
       this.motions.push(m);
       this.tweens.to(m, 'p', 1, dur, {
         ease: curve,
         onComplete: () => {
           step(1);
-          m.done = true;
-          done();
+          finish();
         },
       });
     });
+  }
+
+  /** Releases anything awaiting a motion whose tween was cleared (never leave playback hanging). */
+  private releaseMotions(): void {
+    for (const f of [...this.motionDone]) f();
   }
 
   /**
@@ -585,6 +602,7 @@ export class Renderer {
           break;
         }
         this.current = events[i].type;
+        this.log(`> ${events[i].type} [${i + 1}/${events.length}]`);
         await Promise.race([this.playEvent(events[i], hooks), new Promise<void>((res) => (this.stallWake = res))]);
       }
     } finally {
@@ -611,6 +629,7 @@ export class Renderer {
     this.falling = 0;
     this.dying = [];
     this.tweens.clear();
+    this.releaseMotions();
     for (const t of vm.tiles.values()) this.addTile(t.id, t.color, t.special, t.item, t.c, t.r);
     this.syncObstacles();
     const w = this.fallWaiters;
@@ -2467,11 +2486,16 @@ export class Renderer {
    * Safety net: if playback ever waits while nothing is animating, move on
    * rather than locking input forever (and say so in the console).
    */
+  private log(step: string): void {
+    this.trace.push(`${this.time.toFixed(3)} ${step} tw=${this.tweens.count} mo=${this.motions.length} fall=${this.falling} waits=${this.waits.size} skip=${this.skipping}`);
+    if (this.trace.length > 30) this.trace.shift();
+  }
+
   private watchdog(dt: number): void {
     const quiet = !this.tweens.count && !this.motions.length && !this.falling && !this.dying.length && !this.waits.size;
     this.stall = this.playing && quiet ? this.stall + dt : 0;
     if (this.stall > 0.75 && this.stallWake) {
-      console.warn('[renderer] playback stalled on', this.current, '- continuing');
+      console.warn('[renderer] playback stalled on', this.current, '- continuing. Recent steps:\n' + this.trace.join('\n'));
       this.stall = 0;
       const wake = this.stallWake;
       this.stallWake = null;

@@ -10,6 +10,8 @@ import { settings } from './settings';
  */
 
 interface Flight {
+  /** Where the target is now (re-read every frame so layout shifts never matter). */
+  target?: () => [number, number];
   img: CanvasImageSource;
   x0: number;
   y0: number;
@@ -52,9 +54,18 @@ export class Overlay {
   }
 
   /** Flies an image from one screen point to another along an arc. */
-  fly(img: CanvasImageSource, from: [number, number], to: [number, number], size0: number, size1: number, delay: number, onArrive?: () => void): void {
+  fly(
+    img: CanvasImageSource,
+    from: [number, number],
+    to: [number, number] | (() => [number, number]),
+    size0: number,
+    size1: number,
+    delay: number,
+    onArrive?: () => void,
+  ): void {
+    const target = typeof to === 'function' ? to : undefined;
     const [x0, y0] = from;
-    const [x1, y1] = to;
+    const [x1, y1] = target ? target() : (to as [number, number]);
     const arc = FEEL.goals.arc;
     // Bend the path sideways and up, so many items don't overlap on one line.
     const side = Math.random() < 0.5 ? -1 : 1;
@@ -75,6 +86,7 @@ export class Overlay {
       dur: FEEL.goals.flyTime * (0.9 + Math.random() * 0.2),
       spin: (Math.random() - 0.5) * 6,
       onArrive,
+      target,
     });
   }
 
@@ -114,6 +126,14 @@ export class Overlay {
     let n = 0;
     for (const f of this.flights) {
       f.t += dt;
+      if (f.target) {
+        // Follow the slot if it moved; the curve's control point moves with it.
+        const [x, y] = f.target();
+        f.cx += (x - f.x1) * 0.5;
+        f.cy += (y - f.y1) * 0.5;
+        f.x1 = x;
+        f.y1 = y;
+      }
       if (f.t >= f.dur) {
         f.onArrive?.();
         continue;

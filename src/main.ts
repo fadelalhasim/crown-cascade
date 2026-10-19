@@ -11,6 +11,7 @@ import { load, starsAvailable, store } from './save';
 import { settings } from './feel/settings';
 import { applyPreset } from './feel/tuning';
 import { Spring } from './feel/spring';
+import { Timeline } from './feel/timeline';
 import { FEEL } from './feel/feelConfig';
 import { Overlay } from './feel/overlay';
 import { frameStats, initDebug } from './debug';
@@ -107,7 +108,8 @@ function setCounter(el: HTMLElement, value: number): void {
     el.textContent = String(value);
     return;
   }
-  bump(el.parentElement ?? el);
+  if (settings.motion === 'A') bump(el.parentElement ?? el);
+  else springBounce(el.parentElement ?? el, 3);
   const t0 = performance.now();
   const dur = FEEL.ui.counterRoll * 1000;
   const step = () => {
@@ -167,7 +169,13 @@ function renderMap(): void {
     };
     path.append(node);
   }
-  requestAnimationFrame(() => path.querySelector('.current')?.scrollIntoView({ block: 'center' }));
+  requestAnimationFrame(() => {
+    const cur = path.querySelector('.current');
+    cur?.scrollIntoView({ block: 'center' });
+    // The current level's number springs in.
+    const num = cur?.querySelector<HTMLElement>('.num');
+    if (num) springFrom(num, 0.4, 2);
+  });
 }
 
 // ------------------------------------------------------------------ modal
@@ -210,6 +218,10 @@ function openModal(html: string, buttons: ModalButton[]): HTMLElement {
   void panel.offsetWidth;
   panel.style.animation = '';
   $('modal').classList.remove('hidden');
+  if (settings.motion === 'B' && !settings.reducedMotion) {
+    panel.style.animation = 'none';
+    springFrom(panel, 0.82, 1.5);
+  }
   return panel;
 }
 
@@ -501,8 +513,12 @@ let goalEls: { item: HTMLElement; count: HTMLElement }[] = [];
  * the score rolls up, fireworks pop, and coins fly into the coin total while
  * it rolls up. Buttons fade in last (CSS).
  */
+/** UI sequences (win screen) run on game time: slow motion and hit-stop apply. */
+const uiTimeline = new Timeline();
+
 function winSequence(panel: HTMLElement, stars: number, score: number, coins: number): void {
   const W = FEEL.win;
+  uiTimeline.clear();
   const alive = () => panel.isConnected && !$('modal').classList.contains('hidden') && panel.classList.contains('win');
   const center = (el: Element): [number, number] => {
     const r = el.getBoundingClientRect();
@@ -512,32 +528,31 @@ function winSequence(panel: HTMLElement, stars: number, score: number, coins: nu
   const starEls = panel.querySelectorAll('.win-stars i.on');
   starEls.forEach((el, i) => {
     // Matches the CSS drop (0.45s + i * 0.38s, impact near the end of 0.5s).
-    setTimeout(() => {
+    uiTimeline.at(0.45 + i * W.starGap + W.starDrop * 0.7, () => {
       if (!alive()) return;
       sfx.star(i);
       settings.vibrate(20 + i * 10);
       bump(el as HTMLElement, 'hit');
+      springBounce(el as HTMLElement, 6 + i * 2);
       const [x, y] = center(el);
       overlay.burst(x, y, ['#ffe27a', '#ffffff', '#ffb347'], 16 + i * 6, 240, 0.6, 200);
-    }, (0.45 + i * W.starGap + W.starDrop * 0.7) * 1000);
+    });
   });
   // Score rolls up.
   const scoreEl = panel.querySelector('.win-score') as HTMLElement;
-  const t0 = performance.now();
-  const roll = setInterval(() => {
-    if (!alive()) return clearInterval(roll);
-    const p = Math.min(1, (performance.now() - t0) / 900);
-    scoreEl.textContent = String(Math.round(score * (1 - Math.pow(1 - p, 3))));
-    if (p >= 1) clearInterval(roll);
-  }, 30);
-  // Fireworks.
+  uiTimeline.over(0.9, (p) => {
+    if (alive()) scoreEl.textContent = String(Math.round(score * (1 - Math.pow(1 - p, 3))));
+  });
+  // Fireworks, on the music's beat.
   const colors = [['#ff9ad8', '#ffffff'], ['#9ae6ff', '#ffffff'], ['#ffe27a', '#ffb347'], ['#7dff9a', '#ffffff']];
+  const beat = 60 / sfx.bpm;
+  const first = Math.ceil((0.5 + stars * 0.38) / beat) * beat;
   for (let k = 0; k < W.fireworks; k++) {
-    setTimeout(() => {
+    uiTimeline.at(first + k * beat * (k % 2 ? 1 : 2) * 0.5 + Math.floor(k / 2) * beat, () => {
       if (!alive()) return;
       overlay.burst(innerWidth * (0.15 + Math.random() * 0.7), innerHeight * (0.1 + Math.random() * 0.3), colors[k % colors.length], 34, 260, 1.1, 120);
       sfx.firework();
-    }, 500 + stars * 380 + k * 330);
+    });
   }
   // Coins fly from the reward into the total, which rolls up as they land.
   const from = panel.querySelector('.coin-reward');
@@ -546,18 +561,18 @@ function winSequence(panel: HTMLElement, stars: number, score: number, coins: nu
   const start = save.coins - coins;
   const n = Math.min(W.coinFly, coins);
   let landed = 0;
-  setTimeout(() => {
+  uiTimeline.at(0.6 + stars * W.starGap, () => {
     if (!alive()) return;
     const coin = renderer.sprites.particle('coin', '#ffcf3a');
     for (let k = 0; k < n; k++) {
-      overlay.fly(coin, center(from), center(totalEl), 26, 20, k * 0.07, () => {
+      overlay.fly(coin, center(from), () => center(totalEl), 26, 20, k * 0.07, () => {
         landed++;
         totalEl.textContent = String(start + Math.round((coins * landed) / n));
         sfx.coin();
-        bump(totalEl.parentElement as HTMLElement);
+        springBounce(totalEl.parentElement as HTMLElement, 3.5);
       });
     }
-  }, (0.6 + stars * W.starGap) * 1000);
+  });
 }
 
 /** Springy scale bounces on DOM elements (goal slots), stepped in the main loop. */
@@ -568,11 +583,23 @@ function springBounce(el: HTMLElement, kick: number): void {
   if (!s) bouncing.set(el, (s = new Spring(1, 1, FEEL.spring.ui)));
   s.impulse(kick);
 }
+/** Springs an element's scale from [from] back to 1 (button release, popup open, map node). */
+function springFrom(el: HTMLElement, from: number, v0 = 0): void {
+  if (settings.reducedMotion || settings.motion === 'A') return;
+  const s = new Spring(from, 1, FEEL.spring.ui);
+  s.v = v0;
+  bouncing.set(el, s);
+  el.style.transition = 'none';
+  el.style.transform = `scale(${from})`;
+}
 function stepBounces(dt: number): void {
   for (const [el, s] of bouncing) {
     const moving = s.update(dt);
     el.style.transform = moving ? `scale(${s.x.toFixed(3)})` : '';
-    if (!moving) bouncing.delete(el);
+    if (!moving) {
+      el.style.transition = '';
+      bouncing.delete(el);
+    }
   }
 }
 
@@ -610,6 +637,10 @@ function flyGoals(g: Game, e: Parameters<NonNullable<GameUI['goalFx']>>[1], befo
     const icon = slot.querySelector('canvas') as HTMLCanvasElement | null;
     const rect = (icon ?? slot).getBoundingClientRect();
     const to: [number, number] = [rect.left + rect.width / 2, rect.top + rect.height / 2];
+    const live = (): [number, number] => {
+      const r = (icon ?? slot).getBoundingClientRect();
+      return [r.left + r.width / 2, r.top + r.height / 2];
+    };
     const flying = Math.min(n, G.maxFlying, cells.length);
     goalsInFlight[i] = (goalsInFlight[i] ?? 0) + flying;
     const sprite = renderer.goalSprite(goal.type, goal.color);
@@ -617,7 +648,7 @@ function flyGoals(g: Game, e: Parameters<NonNullable<GameUI['goalFx']>>[1], befo
       const cell = cells[k];
       const from = renderer.cellToScreen(cell.r, cell.c);
       // Items leave as they break (the logic's stagger), then one after another.
-      overlay.fly(sprite, from, to, renderer.cell * 0.9, rect.height * 1.1, cell.delay + 0.15 + k * G.flyStagger, () => {
+      overlay.fly(sprite, from, live, renderer.cell * 0.9, rect.height * 1.1, cell.delay + 0.15 + k * G.flyStagger, () => {
         goalsInFlight[i] = Math.max(0, (goalsInFlight[i] ?? 0) - 1);
         sfx.goalTick();
         springBounce(slot, 4.5);
@@ -902,6 +933,11 @@ document.addEventListener('click', (e) => {
   const btn = (e.target as HTMLElement).closest('button');
   if (btn && !btn.disabled) sfx.click();
 });
+// Buttons spring back from their pressed size with a controlled bounce.
+document.addEventListener('pointerup', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLElement>('.btn, .icon-btn, .booster');
+  if (btn && !(btn as HTMLButtonElement).disabled) springFrom(btn, FEEL.ui.pressScale);
+});
 window.addEventListener('resize', () => {
   renderer.resize();
   overlay.resize();
@@ -965,7 +1001,10 @@ function loop(time: number): void {
       $('score').textContent = String(Math.round(rolledScore));
     }
   }
-  overlay.update(Math.min(real, 0.05));
+  // UI sequences and flights run on game time while a level is open (slow motion applies).
+  const uiDt = game ? renderer.clock.dt : Math.min(real, 0.05);
+  uiTimeline.update(uiDt);
+  overlay.update(uiDt);
   if (bouncing.size) stepBounces(Math.min(real, 0.05));
   requestAnimationFrame(loop);
 }
