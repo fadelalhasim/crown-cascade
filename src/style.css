@@ -56,7 +56,7 @@ body {
 .icon-btn:active:not(:disabled),
 .booster:active:not(:disabled),
 .pill.lives:active {
-  transform: scale(0.94) translateY(2px);
+  transform: scale(var(--press-scale, 0.94)) translateY(2px);
   transition-duration: 0.06s;
 }
 .btn:hover:not(:disabled) {
@@ -799,13 +799,13 @@ small {
   }
 }
 .panel {
-  animation: pop 0.32s cubic-bezier(0.2, 1.7, 0.4, 1);
+  animation: pop var(--popup-in, 0.32s) cubic-bezier(0.2, 1.7, 0.4, 1);
 }
 .modal.closing {
-  animation: backdrop-out 0.14s ease-in forwards;
+  animation: backdrop-out var(--popup-out, 0.14s) ease-in forwards;
 }
 .modal.closing .panel {
-  animation: pop-out 0.14s ease-in forwards;
+  animation: pop-out var(--popup-out, 0.14s) ease-in forwards;
 }
 @keyframes backdrop-out {
   to {

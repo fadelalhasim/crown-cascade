@@ -28,6 +28,10 @@ let goalsInFlight: number[] = [];
 let rolledScore = 0;
 let lastMoves = -1;
 settings.load();
+// Interface feel values live in feelConfig too; CSS reads them as custom properties.
+for (const [k, v] of Object.entries({ '--press-scale': FEEL.ui.pressScale, '--popup-in': `${FEEL.ui.popupIn}s`, '--popup-out': `${FEEL.ui.popupOut}s` })) {
+  document.documentElement.style.setProperty(k, String(v));
+}
 renderer.sfx = sfx;
 let game: Game | null = null;
 

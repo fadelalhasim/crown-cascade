@@ -158,17 +158,15 @@ export const FEEL = {
   },
 
   rocket: {
+    /** Anticipation before a player-fired special (also bombs, rockets). */
     windUp: 0.08,
     windUpScale: 1.25,
-    /** Cells per second; must match the logic stagger (1 / 0.035). */
-    speed: 1 / 0.035,
+    /** Heads move at the logic's LINE_STEP (board.ts), so no speed here. */
     trailSparks: 2,
     shake: 0.18,
   },
 
   bomb: {
-    swell: 1.35,
-    swellTime: 0.08,
     ringTime: 0.42,
     ringRadius: 2.7,
     debris: 18,
@@ -183,15 +181,13 @@ export const FEEL = {
     /** Must match the logic's PROP_FLIGHT. */
     flight: 0.45,
     arcHeight: 1.6,
-    trailEvery: 0.025,
     diveScale: 1.5,
     shake: 0.2,
   },
 
   light: {
     chargeTime: 0.16,
-    /** Seconds between beams (logic staggers targets by 0.02-0.04). */
-    beamGap: 0.03,
+    /** Beams leave on the logic's target schedule (0.02 s apart, 0.04 s for conversions). */
     beamLife: 0.26,
     shake: 0.3,
   },
@@ -267,6 +263,7 @@ export const FEEL = {
     coinFly: 10,
   },
 
+  /** Interface timings (applied to CSS through custom properties at startup). */
   ui: {
     pressScale: 0.94,
     popupIn: 0.32,
