@@ -206,6 +206,14 @@ export class Renderer {
   /** Running custom animations (swap arcs, nope shakes). */
   private motions: { p: number; done: boolean; step: (dt: number) => void }[] = [];
   private landTicks = 0;
+  /** Cascade energy 0-1 (and its target) driving glow, rays and particle size. */
+  energy = 0;
+  private energyTarget = 0;
+  /** Last-moves tension 0-1 (vignette), eased toward [tensionTarget]. */
+  private tension = 0;
+  tensionTarget = 0;
+  private frameGlow: HTMLCanvasElement | null = null;
+  private vignetteImg: HTMLCanvasElement | null = null;
   /** Per-cell obstacle wobble (1 → 0 after a hit) and carpet unroll (0 → 1). */
   private jolt: number[][] = [];
   private unroll: number[][] = [];
@@ -244,6 +252,9 @@ export class Renderer {
     this.fx = [];
     this.floats = [];
     this.bannerNow = null;
+    this.energy = this.energyTarget = this.tension = this.tensionTarget = 0;
+    this.frameGlow = null;
+    this.vignetteImg = null;
     this.selected = null;
     this.hint = null;
     this.falling = 0;
@@ -303,6 +314,8 @@ export class Renderer {
     this.sprites.setScale(this.cell, this.dpr);
     this.styleImgs = [];
     this.trail = null;
+    this.frameGlow = null;
+    this.vignetteImg = null;
     this.floorDirty = true;
     this.floorTransform = '';
     this.particles.cap = settings.particleCap;
@@ -570,6 +583,7 @@ export class Renderer {
         await Promise.race([this.playEvent(events[i], hooks), new Promise<void>((res) => (this.stallWake = res))]);
       }
     } finally {
+      this.energyTarget = 0;
       this.playing = false;
       this.skipping = false;
     }
@@ -863,7 +877,9 @@ export class Renderer {
     const lead = cascade === 0 && first ? windUp(first.kind) : 0;
     // Each cascade is a little bigger than the last.
     const C = FEEL.cascade;
-    this.emit.intensity = Math.min(C.maxIntensity, 1 + cascade * C.intensityStep);
+    const R = FEEL.react;
+    if (settings.motion === 'B') this.energyTarget = Math.max(this.energyTarget, Math.min(1, cascade / (R.energyFull - 1)));
+    this.emit.intensity = Math.min(C.maxIntensity, 1 + cascade * C.intensityStep) * (1 + this.energy * 0.4);
     this.scoreFloats(ev, lead);
     const converts = new Map<number, { special: Special; at: number }>();
     for (const a of ev.acts) {
@@ -954,6 +970,7 @@ export class Renderer {
       });
     }
     const M = FEEL.merge;
+    if (settings.motion === 'B') for (const cr of ev.created) this.tweens.delayCall(FEEL.merge.pullTime, () => this.ripple(cr.r, cr.c, -0.45, 1.6));
     for (const cr of ev.created) {
       const v = this.addTile(cr.tile.id, cr.tile.color, cr.tile.special, !!cr.tile.item, cr.c, cr.r);
       v.scale = 0;
@@ -1063,6 +1080,11 @@ export class Renderer {
       this.motions.length = n;
     }
     this.landTicks = 0;
+    // Energy rises fast with the chain and calms down after the board settles.
+    const R = FEEL.react;
+    if (this.energy < this.energyTarget) this.energy = Math.min(this.energyTarget, this.energy + R.energyRise * dt);
+    else if (this.energy > this.energyTarget) this.energy = Math.max(this.energyTarget, this.energy - dt / R.energyCalm);
+    this.tension += (this.tensionTarget - this.tension) * Math.min(1, dt * 3);
     this.idleShine(dt);
     this.watchdog(dt);
     this.camera.update(dt);
@@ -1334,9 +1356,123 @@ export class Renderer {
         this.emit.shards(x, y, '#3a4470', '#ffb03a', 8, 1.3);
         this.emit.dust(x, y, '#d8c8b0', 6, 0.6);
         this.sfx?.bomb();
-        this.pushTiles(r, c, radius);
+        if (settings.motion === 'B') this.ripple(r, c, Math.min(2.2, radius / 2.4), radius + 2);
+        else this.pushTiles(r, c, radius);
       },
     );
+  }
+
+  /**
+   * Shock ripple: a wave travels out from (r, c); each tile it reaches gets an
+   * outward kick that its spring swings back (negative strength pulls tiles
+   * in, e.g. leaning toward a newborn special). Nothing moves with reduced motion.
+   */
+  ripple(r: number, c: number, strength: number, reach: number): void {
+    if (settings.reducedMotion || settings.motion === 'A') return;
+    const R = FEEL.react;
+    const q = settings.tier === 'low' ? 0.6 : 1;
+    for (const v of this.tiles.values()) {
+      if (v.falling) continue;
+      const dx = v.tx - c;
+      const dy = v.ty - r;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 0.5 || dist > reach) continue;
+      const falloff = (1 - dist / reach) * (1 - dist / reach);
+      const kick = R.rippleKick * strength * falloff * q;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const hit = () => {
+        v.jvx += nx * kick;
+        v.jvy += ny * kick;
+        v.jig = true;
+      };
+      const at = dist / R.rippleSpeed;
+      if (at < 0.01) hit();
+      else this.tweens.delayCall(at, hit);
+    }
+  }
+
+  /** The warm glow around the board frame (rendered once per size). */
+  private frameGlowSprite(): HTMLCanvasElement {
+    if (this.frameGlow) return this.frameGlow;
+    const b = this.board!;
+    const s = this.cell;
+    const pad = s * 0.6;
+    const w = b.cols * s + pad * 2;
+    const h = b.rows * s + pad * 2;
+    const c = document.createElement('canvas');
+    const k = Math.min(1, this.dpr);
+    c.width = Math.round(w * k);
+    c.height = Math.round(h * k);
+    const g = c.getContext('2d')!;
+    g.scale(k, k);
+    g.shadowColor = 'rgba(255, 170, 70, 1)';
+    g.shadowBlur = pad * 0.9;
+    g.strokeStyle = 'rgba(255, 200, 110, 0.9)';
+    g.lineWidth = s * 0.12;
+    roundRect(g, pad, pad, b.cols * s, b.rows * s, s * 0.3);
+    g.stroke();
+    g.shadowBlur = 0;
+    const inner = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.6);
+    inner.addColorStop(0, 'rgba(255, 190, 90, 0)');
+    inner.addColorStop(1, 'rgba(255, 150, 60, 0.22)');
+    g.fillStyle = inner;
+    g.fillRect(pad, pad, b.cols * s, b.rows * s);
+    this.frameGlow = c;
+    return c;
+  }
+
+  /** Darkened edges for the last moves (rendered once per size). */
+  private vignetteSprite(): HTMLCanvasElement {
+    if (this.vignetteImg) return this.vignetteImg;
+    const b = this.board!;
+    const s = this.cell;
+    const w = b.cols * s;
+    const h = b.rows * s;
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w / 2));
+    c.height = Math.max(1, Math.round(h / 2));
+    const g = c.getContext('2d')!;
+    const grad = g.createRadialGradient(c.width / 2, c.height / 2, Math.min(c.width, c.height) * 0.3, c.width / 2, c.height / 2, Math.max(c.width, c.height) * 0.72);
+    grad.addColorStop(0, 'rgba(10, 5, 40, 0)');
+    grad.addColorStop(1, 'rgba(10, 5, 40, 1)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, c.width, c.height);
+    this.vignetteImg = c;
+    return c;
+  }
+
+  /** Behind the tiles: warm frame glow, and light rays for long chains. */
+  private drawEnergy(ctx: Ctx): void {
+    const e = this.energy;
+    if (e <= 0.01) return;
+    const b = this.board!;
+    const s = this.cell;
+    ctx.globalCompositeOperation = 'lighter';
+    const glow = this.frameGlowSprite();
+    const pad = s * 0.6;
+    ctx.globalAlpha = Math.min(1, e * 1.1);
+    ctx.drawImage(glow, -pad, -pad, b.cols * s + pad * 2, b.rows * s + pad * 2);
+    const R = FEEL.react;
+    if (e > R.raysFrom && settings.tier !== 'low' && !settings.reducedMotion) {
+      const k = (e - R.raysFrom) / (1 - R.raysFrom);
+      const cx = (b.cols * s) / 2;
+      const cy = (b.rows * s) / 2;
+      const len = Math.max(b.cols, b.rows) * s * 0.8;
+      ctx.globalAlpha = 0.16 * k;
+      ctx.fillStyle = '#fff2c8';
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const a = this.time * 0.6 + (i * Math.PI * 2) / 12;
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(a - 0.09) * len, cy + Math.sin(a - 0.09) * len);
+        ctx.lineTo(cx + Math.cos(a + 0.09) * len, cy + Math.sin(a + 0.09) * len);
+        ctx.closePath();
+      }
+      ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
   }
 
   /** Surviving tiles near a blast lean away and spring back. */
@@ -1474,6 +1610,7 @@ export class Renderer {
       () => {
         this.camera.shake(L.shake * 0.5);
         this.emit.ring(a.c + 0.5, a.r + 0.5, 1.2, '#ffffff', 0.3, 0.9);
+        this.ripple(a.r, a.c, 0.6, 4);
       },
       (p) => {
         const t = p * dur;
@@ -1496,6 +1633,11 @@ export class Renderer {
   private comboImpact(tier: keyof typeof FEEL.combos, delay: number, a: Act): void {
     const T = FEEL.combos[tier];
     this.tweens.delayCall(Math.max(0, delay), () => {
+      if (settings.motion === 'B') {
+        const k = { small: 0.3, medium: 0.55, big: 0.8, huge: 1 }[tier];
+        this.energyTarget = Math.max(this.energyTarget, k);
+        this.ripple(a.r, a.c, 0.8 + k, 3 + k * 5);
+      }
       if (settings.feature.hitStop) this.clock.hitStop((settings.reducedMotion ? T.hitStop * 0.5 : T.hitStop) * FEEL.scale.hitStop);
       this.camera.shake(T.trauma);
       this.camera.punch(T.punch);
@@ -2092,6 +2234,8 @@ export class Renderer {
       }
     }
 
+    if (this.energy > 0.01) this.drawEnergy(ctx);
+
     const shadow = this.sprites.shadow();
     const box = s * TILE_BOX;
     const hint = this.hint;
@@ -2190,6 +2334,11 @@ export class Renderer {
 
     this.drawParticles(ctx, ma, mb, mc, md, me, mf);
 
+    if (this.tension > 0.01) {
+      ctx.globalAlpha = this.tension * FEEL.react.vignette;
+      ctx.drawImage(this.vignetteSprite(), 0, 0, b.cols * s, b.rows * s);
+      ctx.globalAlpha = 1;
+    }
     if (this.floats.length) this.drawFloats(ctx);
     if (this.bannerNow) this.drawBanner(ctx);
 

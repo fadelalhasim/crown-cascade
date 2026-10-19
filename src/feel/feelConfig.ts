@@ -255,6 +255,27 @@ export const FEEL = {
     huge: { hitStop: 0.09, trauma: 0.95, punch: 0.04, flash: 0.5, vibrate: [60, 40, 80, 40, 120] },
   },
 
+  /** Board reactions (the reward that replaced praise text). */
+  react: {
+    /** Ripple wave speed (cells/s) and outward kick (cells/s at the center). */
+    rippleSpeed: 22,
+    rippleKick: 3.2,
+    /** Ripple reach (cells) per unit of strength. */
+    rippleReach: 4.5,
+    /** Chain count where cascade energy reaches full (x2 subtle, x5+ clear). */
+    energyFull: 6,
+    /** Energy rise speed and how long it takes to calm down after the board settles. */
+    energyRise: 6,
+    energyCalm: 0.6,
+    /** Light rays behind the board appear from this energy (≈ chain x6). */
+    raysFrom: 0.8,
+    /** Tiles around a new special lean in by this (cells/s kick). */
+    birthLean: 1.6,
+    /** Moves left that start the last-moves tension. */
+    tensionAt: 3,
+    vignette: 0.32,
+  },
+
   cascade: {
     /** Each cascade raises match pitch by one step of this scale (semitones). */
     scale: [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24],

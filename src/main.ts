@@ -10,6 +10,7 @@ import { Renderer, drawBox, drawCarpet, drawChest, drawGrass, drawIce, drawTile 
 import { load, starsAvailable, store } from './save';
 import { settings } from './feel/settings';
 import { applyPreset } from './feel/tuning';
+import { Spring } from './feel/spring';
 import { FEEL } from './feel/feelConfig';
 import { Overlay } from './feel/overlay';
 import { frameStats, initDebug } from './debug';
@@ -546,6 +547,22 @@ function winSequence(panel: HTMLElement, stars: number, score: number, coins: nu
   }, (0.6 + stars * W.starGap) * 1000);
 }
 
+/** Springy scale bounces on DOM elements (goal slots), stepped in the main loop. */
+const bouncing = new Map<HTMLElement, Spring>();
+function springBounce(el: HTMLElement, kick: number): void {
+  if (settings.reducedMotion) return bump(el);
+  let s = bouncing.get(el);
+  if (!s) bouncing.set(el, (s = new Spring(1, 1, FEEL.spring.ui)));
+  s.impulse(kick);
+}
+function stepBounces(dt: number): void {
+  for (const [el, s] of bouncing) {
+    const moving = s.update(dt);
+    el.style.transform = moving ? `scale(${s.x.toFixed(3)})` : '';
+    if (!moving) bouncing.delete(el);
+  }
+}
+
 /** Restarts a one-shot CSS animation class on an element. */
 function bump(el: HTMLElement, cls = 'bump'): void {
   el.classList.remove(cls);
@@ -555,7 +572,7 @@ function bump(el: HTMLElement, cls = 'bump'): void {
 
 function goalComplete(item: HTMLElement): void {
   sfx.goalDone();
-  bump(item, 'complete');
+  springBounce(item, 9);
   const r = item.getBoundingClientRect();
   overlay.burst(r.left + r.width / 2, r.top + r.height / 2, ['#7dff7a', '#ffe27a', '#ffffff'], 18, 200, 0.6, 200);
 }
@@ -590,7 +607,7 @@ function flyGoals(g: Game, e: Parameters<NonNullable<GameUI['goalFx']>>[1], befo
       overlay.fly(sprite, from, to, renderer.cell * 0.9, rect.height * 1.1, cell.delay + 0.15 + k * G.flyStagger, () => {
         goalsInFlight[i] = Math.max(0, (goalsInFlight[i] ?? 0) - 1);
         sfx.goalTick();
-        bump(slot);
+        springBounce(slot, 4.5);
         overlay.burst(to[0], to[1], ['#ffffff', '#ffe27a'], 5, 120, 0.35, 100);
         if (game === g) ui.hud(g);
       });
@@ -611,6 +628,7 @@ const ui: GameUI = {
     const moves = $('moves');
     moves.textContent = String(g.moves);
     moves.classList.toggle('low', g.moves <= FEEL.moves.warnAt && g.moves > 1);
+    renderer.tensionTarget = !g.ended && g.moves <= FEEL.react.tensionAt ? 1 : 0;
     moves.classList.toggle('last', g.moves === 1);
     if (lastMoves !== g.moves) {
       if (lastMoves !== -1) bump(moves);
@@ -934,6 +952,7 @@ function loop(time: number): void {
     }
   }
   overlay.update(Math.min(real, 0.05));
+  if (bouncing.size) stepBounces(Math.min(real, 0.05));
   requestAnimationFrame(loop);
 }
 
