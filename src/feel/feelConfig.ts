@@ -211,7 +211,7 @@ export const FEEL = {
     /** Anticipation before a player-fired special (rockets: short and sharp). */
     windUp: 0.06,
     /** Motion-blur copies behind each head, and their spacing (seconds back). */
-    blurCopies: 3,
+    blurCopies: 2,
     blurGap: 0.012,
     windUpScale: 1.25,
     /** Heads move at the logic's LINE_STEP (board.ts), so no speed here. */
@@ -223,7 +223,7 @@ export const FEEL = {
     /** Heavy: a longer swell before it goes off. */
     windUp: 0.12,
     /** Lingering scorch glow after the blast. */
-    afterglow: 0.6,
+    afterglow: 0.45,
     ringTime: 0.42,
     ringRadius: 2.7,
     debris: 18,

@@ -81,6 +81,9 @@ class TileView {
   offs = false;
   /** Per-tile gravity multiplier (deterministic variation). */
   grav = 1;
+  /** Idle-detail period and the game time its next window starts (computed once, not per frame). */
+  idlePeriod = 0;
+  idleNext = 0;
   [key: string]: unknown;
 }
 
@@ -222,6 +225,12 @@ export class Renderer {
   /** Per-cell obstacle wobble (1 → 0 after a hit) and carpet unroll (0 → 1). */
   private jolt: number[][] = [];
   private unroll: number[][] = [];
+  /** The camera matrix of the current frame (rotated pieces compose with it, no save/restore). */
+  private m = [1, 0, 0, 1, 0, 0];
+  /** Expanding shock ripples (see ripple()). */
+  private ripples: { r: number; c: number; strength: number; reach: number; front: number }[] = [];
+  private lastGlowKey = -1;
+  private lastGlowAt = -1;
   /** Recent playback steps, printed if the watchdog ever fires. */
   private trace: string[] = [];
   /** Resolvers of running motions, released if tweens are cleared (snap/setBoard). */
@@ -242,8 +251,22 @@ export class Renderer {
   private trail: HTMLCanvasElement | null = null;
   private fonts = new Map<number, string>();
 
+  /**
+   * Board reaction layers as DOM elements around the canvases: their opacity
+   * is animated by the compositor, so glow, rays and vignette cost no canvas
+   * pixels per frame.
+   */
+  private layers: { glow: HTMLElement | null; rays: HTMLElement | null; vignette: HTMLElement | null } = { glow: null, rays: null, vignette: null };
+  private layerOpacity = { glow: -1, rays: -1, vignette: -1 };
+
   constructor(readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
+    const stack = canvas.parentElement;
+    if (stack && typeof stack.querySelector === 'function') {
+      this.layers.glow = stack.querySelector('.board-glow');
+      this.layers.rays = stack.querySelector('.board-rays');
+      this.layers.vignette = stack.querySelector('.board-vignette');
+    }
     const floor = canvas.previousElementSibling;
     this.floor = floor instanceof HTMLCanvasElement ? floor : null;
     this.floorCtx = this.floor?.getContext('2d') ?? null;
@@ -262,6 +285,7 @@ export class Renderer {
     this.dying = [];
     this.fx = [];
     this.floats = [];
+    this.ripples = [];
     this.bannerNow = null;
     this.energy = this.energyTarget = this.tension = this.tensionTarget = 0;
     this.frameGlow = null;
@@ -316,6 +340,7 @@ export class Renderer {
     // The canvas overhangs the board by the margin on every side (negative margins keep the layout).
     const holder = this.floor ? (this.canvas.parentElement as HTMLElement) : this.canvas;
     holder.style.margin = `${-m}px`;
+    holder.style.setProperty('--m', `${m}px`);
     for (const cv of this.floor ? [this.canvas, this.floor] : [this.canvas]) {
       cv.style.width = `${w}px`;
       cv.style.height = `${h}px`;
@@ -361,6 +386,8 @@ export class Renderer {
     v.scale = v.sx = v.sy = v.alpha = 1;
     v.rot = v.ox = v.oy = v.shine = v.press = 0;
     v.lift = v.enter = v.grav = 1;
+    v.idlePeriod = FEEL.tiles.idleEvery * vary(0.25, id, 6);
+    v.idleNext = this.time + hash01(id, 7) * v.idlePeriod;
     v.svx = v.svy = v.jx = v.jy = v.jvx = v.jvy = v.dragX = v.dragY = v.ovx = v.ovy = 0;
     v.wob = v.jig = v.dragging = v.offs = false;
     this.tiles.set(id, v);
@@ -1177,6 +1204,7 @@ export class Renderer {
       }
     }
 
+    if (this.ripples.length) this.stepRipples(dt);
     this.stepSprings(dt);
 
     for (const d of this.dying) {
@@ -1313,6 +1341,7 @@ export class Renderer {
     const dur = len * STEP + 0.12;
     const heads = [-1, 1];
     const zipped = [0, 0];
+    let tickN = 0;
     const pos = (t: number, sgn: number): [number, number] => {
       const dist = Math.min(len, t / STEP);
       return dir === 'h' ? [c + sgn * dist, r] : [c, r + sgn * dist];
@@ -1353,24 +1382,20 @@ export class Renderer {
             for (let g = R.blurCopies; g >= 1; g--) {
               const [gx, gy] = pos(Math.max(0, t - g * R.blurGap), sgn);
               ctx.globalAlpha = 0.28 / g;
-              ctx.save();
-              ctx.translate(this.center(gx), this.center(gy));
-              if (sgn < 0) ctx.rotate(Math.PI);
-              const stretch = 1 + 0.35 * g;
+              this.place(ctx, this.center(gx), this.center(gy), sgn < 0 ? Math.PI : 0);
+              const stretch = 1 + 0.22 * g;
               if (dir === 'h') ctx.drawImage(sprite, (-w * stretch) / 2, -w / 2, w * stretch, w);
               else ctx.drawImage(sprite, -w / 2, (-w * stretch) / 2, w, w * stretch);
-              ctx.restore();
+              this.unplace(ctx);
             }
             ctx.globalCompositeOperation = 'source-over';
             ctx.globalAlpha = 1;
           }
           const [hx, hy] = pos(t, sgn);
-          ctx.save();
-          ctx.translate(this.center(hx), this.center(hy));
           // The sprite points along +x for H (+y rotated for V); flip for the back head.
-          if (sgn < 0) ctx.rotate(Math.PI);
+          this.place(ctx, this.center(hx), this.center(hy), sgn < 0 ? Math.PI : 0);
           ctx.drawImage(sprite, -w / 2, -w / 2, w, w);
-          ctx.restore();
+          this.unplace(ctx);
         }
       },
       () => {
@@ -1381,12 +1406,13 @@ export class Renderer {
       },
       (p) => {
         const t = p * dur;
+        // Low quality: trail sparks every other frame.
+        const sparks = settings.tier !== 'low' || (++tickN & 1) === 0;
         for (let h = 0; h < 2; h++) {
           const sgn = heads[h];
           const [hx, hy] = pos(t, sgn);
           if (hx < -1 || hy < -1 || hx > b.cols || hy > b.rows) continue;
-          const back = dir === 'h' ? [-sgn, 0] : [0, -sgn];
-          this.emit.sparks(hx + 0.5, hy + 0.5, '#ffb84a', R.trailSparks, 4, back[0], back[1], 1.2);
+          if (sparks) this.emit.sparks(hx + 0.5, hy + 0.5, '#ffb84a', R.trailSparks, 4, dir === 'h' ? -sgn : 0, dir === 'h' ? 0 : -sgn, 1.2);
           // A quick "zip" each time a head crosses into a new cell.
           const cell = Math.floor(Math.min(len, t / STEP));
           if (cell > zipped[h] && loud && settings.audio === 'B') {
@@ -1449,28 +1475,39 @@ export class Renderer {
    * in, e.g. leaning toward a newborn special). Nothing moves with reduced motion.
    */
   ripple(r: number, c: number, strength: number, reach: number): void {
-    if (settings.reducedMotion || settings.motion === 'A') return;
+    // Low quality keeps the board still (cheaper); reduced motion never moves it.
+    if (settings.reducedMotion || settings.motion === 'A' || settings.tier === 'low') return;
+    if (this.ripples.length >= 6) this.ripples.shift();
+    this.ripples.push({ r, c, strength, reach, front: 0 });
+  }
+
+  /**
+   * Advances every ripple's wavefront; a tile is kicked once, the frame the
+   * front passes its center (no timers or allocations per tile).
+   */
+  private stepRipples(dt: number): void {
     const R = FEEL.react;
-    const q = settings.tier === 'low' ? 0.6 : 1;
-    for (const v of this.tiles.values()) {
-      if (v.falling) continue;
-      const dx = v.tx - c;
-      const dy = v.ty - r;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 0.5 || dist > reach) continue;
-      const falloff = (1 - dist / reach) * (1 - dist / reach);
-      const kick = R.rippleKick * strength * falloff * q;
-      const nx = dx / dist;
-      const ny = dy / dist;
-      const hit = () => {
-        v.jvx += nx * kick;
-        v.jvy += ny * kick;
+    let n = 0;
+    for (const w of this.ripples) {
+      const prev = w.front;
+      w.front += R.rippleSpeed * dt;
+      for (const v of this.tiles.values()) {
+        if (v.falling) continue;
+        const dx = v.tx - w.c;
+        const dy = v.ty - w.r;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < 0.25 || d2 > w.reach * w.reach) continue;
+        const dist = Math.sqrt(d2);
+        if (dist <= prev || dist > w.front) continue;
+        const k = 1 - dist / w.reach;
+        const kick = (R.rippleKick * w.strength * k * k) / dist;
+        v.jvx += dx * kick;
+        v.jvy += dy * kick;
         v.jig = true;
-      };
-      const at = dist / R.rippleSpeed;
-      if (at < 0.01) hit();
-      else this.tweens.delayCall(at, hit);
+      }
+      if (w.front < w.reach) this.ripples[n++] = w;
     }
+    this.ripples.length = n;
   }
 
   /** The warm glow around the board frame (rendered once per size). */
@@ -1494,11 +1531,6 @@ export class Renderer {
     roundRect(g, pad, pad, b.cols * s, b.rows * s, s * 0.3);
     g.stroke();
     g.shadowBlur = 0;
-    const inner = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.6);
-    inner.addColorStop(0, 'rgba(255, 190, 90, 0)');
-    inner.addColorStop(1, 'rgba(255, 150, 60, 0.22)');
-    g.fillStyle = inner;
-    g.fillRect(pad, pad, b.cols * s, b.rows * s);
     this.frameGlow = c;
     return c;
   }
@@ -1523,7 +1555,26 @@ export class Renderer {
     return c;
   }
 
-  /** Behind the tiles: warm frame glow, and light rays for long chains. */
+  /** Sets the DOM reaction layers' opacity (only when it changed). */
+  private updateLayers(): void {
+    const R = FEEL.react;
+    const e = this.energy;
+    const rays = e > R.raysFrom && settings.tier !== 'low' && !settings.reducedMotion ? (e - R.raysFrom) / (1 - R.raysFrom) : 0;
+    this.setLayer('glow', Math.min(1, e * 1.1));
+    this.setLayer('rays', rays);
+    this.setLayer('vignette', this.tension * R.vignette);
+  }
+
+  private setLayer(key: 'glow' | 'rays' | 'vignette', v: number): void {
+    const el = this.layers[key];
+    if (!el) return;
+    const q = Math.round(v * 50) / 50;
+    if (q === this.layerOpacity[key]) return;
+    this.layerOpacity[key] = q;
+    el.style.opacity = String(q);
+  }
+
+  /** Behind the tiles: warm frame glow, and light rays for long chains (canvas fallback, unused with DOM layers). */
   private drawEnergy(ctx: Ctx): void {
     const e = this.energy;
     if (e <= 0.01) return;
@@ -1533,7 +1584,16 @@ export class Renderer {
     const glow = this.frameGlowSprite();
     const pad = s * 0.6;
     ctx.globalAlpha = Math.min(1, e * 1.1);
-    ctx.drawImage(glow, -pad, -pad, b.cols * s + pad * 2, b.rows * s + pad * 2);
+    // Only the glowing frame band is drawn (four strips), never the empty middle.
+    const W = b.cols * s + pad * 2;
+    const H = b.rows * s + pad * 2;
+    const T = pad * 2;
+    const kx = glow.width / W;
+    const ky = glow.height / H;
+    ctx.drawImage(glow, 0, 0, glow.width, T * ky, -pad, -pad, W, T);
+    ctx.drawImage(glow, 0, (H - T) * ky, glow.width, T * ky, -pad, H - T - pad, W, T);
+    ctx.drawImage(glow, 0, T * ky, T * kx, (H - 2 * T) * ky, -pad, T - pad, T, H - 2 * T);
+    ctx.drawImage(glow, (W - T) * kx, T * ky, T * kx, (H - 2 * T) * ky, W - T - pad, T - pad, T, H - 2 * T);
     const R = FEEL.react;
     if (e > R.raysFrom && settings.tier !== 'low' && !settings.reducedMotion) {
       const k = (e - R.raysFrom) / (1 - R.raysFrom);
@@ -1571,11 +1631,17 @@ export class Renderer {
   /** A warm scorch glow that lingers and fades after a blast. */
   private afterglow(r: number, c: number, radius: number): void {
     const A = FEEL.bomb.afterglow;
+    if (settings.tier === 'low') return;
+    // One afterglow per spot (a double bomb would otherwise stack two).
+    const key = r * 100 + c;
+    if (key === this.lastGlowKey && this.time - this.lastGlowAt < 0.3) return;
+    this.lastGlowKey = key;
+    this.lastGlowAt = this.time;
     this.addFx(0, A, (ctx, p) => {
       const s = this.cell;
-      const w = s * (1.2 + radius * 0.9);
+      const w = s * (1 + radius * 0.32);
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.35 * (1 - p) * (1 - p);
+      ctx.globalAlpha = 0.32 * (1 - p) * (1 - p);
       ctx.drawImage(this.sprites.glow('#ffb46a'), this.center(c) - w / 2, this.center(r) - w / 2, w, w);
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
@@ -2116,6 +2182,12 @@ export class Renderer {
       this.emit.ring(x, y, FEEL.match.ringRadius, sw.light, FEEL.match.ringTime, 0.55);
       return;
     }
+    if (settings.tier === 'low') {
+      // Low quality: a light, shared pop (cheaper than the personality pops).
+      this.emit.shards(x, y, sw.main, sw.dark, 5);
+      this.emit.sparkles(x, y, sw.light, 2);
+      return;
+    }
     // Each tile type pops in its own way (same strength for all).
     switch (popStyle(d.color)) {
       case 'puff':
@@ -2153,7 +2225,7 @@ export class Renderer {
     switch (popStyle(d.color)) {
       case 'puff': {
         // Inflates and fades, like a soft balloon.
-        const k = Mt.swell * (1 + 0.35 * ease.quadOut(q));
+        const k = Mt.swell * (1 + 0.2 * ease.quadOut(q));
         ctx.globalAlpha = fade * fade;
         this.drawPiece(ctx, d.color, 'none', false, px, py, k, k, 0, box);
         return true;
@@ -2188,7 +2260,7 @@ export class Renderer {
       case 'split': {
         // Two halves slide apart and tumble.
         const img = this.sprites.piece(d.color, 'none');
-        const w = box * Mt.swell;
+        const w = (img.width / this.dpr) * Mt.swell;
         const half = img.width / 2;
         const off = q * s * 0.35;
         ctx.globalAlpha = fade;
@@ -2213,11 +2285,14 @@ export class Renderer {
   private idleDetail(v: TileView): void {
     IDLE[0] = IDLE[1] = IDLE[3] = 0;
     IDLE[2] = 1;
-    if (settings.motion === 'A' || settings.reducedMotion || v.special !== 'none' || v.item || v.falling) return;
+    if (settings.motion === 'A' || settings.reducedMotion || settings.tier === 'low' || v.special !== 'none' || v.item || v.falling) return;
+    if (this.time < v.idleNext) return;
     const T = FEEL.tiles;
-    const period = T.idleEvery * vary(0.25, v.id, 6);
-    const t = (this.time + hash01(v.id, 7) * period) % period;
-    if (t > T.idleTime) return;
+    const t = this.time - v.idleNext;
+    if (t > T.idleTime) {
+      v.idleNext += v.idlePeriod * Math.max(1, Math.ceil(t / v.idlePeriod));
+      return;
+    }
     const q = t / T.idleTime;
     const env = Math.sin(q * Math.PI); // in and out
     switch (T.idle[((v.color % 6) + 6) % 6]) {
@@ -2322,6 +2397,13 @@ export class Renderer {
     const me = tx - (ma * (b.cols * s)) / 2 - (mc * (b.rows * s)) / 2;
     const mf = ty - (mb * (b.cols * s)) / 2 - (md * (b.rows * s)) / 2;
     ctx.setTransform(ma, mb, mc, md, me, mf);
+    const M = this.m;
+    M[0] = ma;
+    M[1] = mb;
+    M[2] = mc;
+    M[3] = md;
+    M[4] = me;
+    M[5] = mf;
 
     const showExits = b.pendingItems > 0 || b.goals.some((g) => g.type === 'items');
     if (showExits !== this.floorExits) {
@@ -2364,7 +2446,7 @@ export class Renderer {
       }
     }
 
-    if (this.energy > 0.01) this.drawEnergy(ctx);
+    this.updateLayers();
 
     const shadow = this.sprites.shadow();
     const box = s * TILE_BOX;
@@ -2432,7 +2514,7 @@ export class Renderer {
           const q = Math.min(1, (d.t - Mt.swellTime) / Mt.popTime);
           sc = Mt.swell * (1 - q) * (1 - q);
           alpha = 1 - q;
-          if (settings.motion === 'B' && !d.item && !d.blast && this.drawPop(ctx, d, q, box)) continue;
+          if (settings.motion === 'B' && settings.tier !== 'low' && !d.item && !d.blast && this.drawPop(ctx, d, q, box)) continue;
         }
       }
       if (sc <= 0.01 || alpha <= 0.01) continue;
@@ -2464,11 +2546,6 @@ export class Renderer {
 
     this.drawParticles(ctx, ma, mb, mc, md, me, mf);
 
-    if (this.tension > 0.01) {
-      ctx.globalAlpha = this.tension * FEEL.react.vignette;
-      ctx.drawImage(this.vignetteSprite(), 0, 0, b.cols * s, b.rows * s);
-      ctx.globalAlpha = 1;
-    }
     if (this.floats.length) this.drawFloats(ctx);
     if (this.bannerNow) this.drawBanner(ctx);
 
@@ -2603,28 +2680,45 @@ export class Renderer {
     const spin = special === 'propeller' ? this.time * 3 : special === 'light' ? this.time * 2 : 0;
     // Spinning pieces can't carry a baked shadow (it would spin too).
     const sprite = this.sprites.piece(color, special, item, withShadow && spin === 0 && rot === 0);
+    // Each sprite has its own box (plain tiles are tighter than specials).
+    box = sprite.width / this.dpr;
     const angle = rot + spin;
     if (angle === 0) {
       const w = box * sx;
       const h = box * sy;
       ctx.drawImage(sprite, px - w / 2, py - h / 2, w, h);
     } else {
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.rotate(angle);
+      this.place(ctx, px, py, angle);
       ctx.drawImage(sprite, (-box * sx) / 2, (-box * sy) / 2, box * sx, box * sy);
-      ctx.restore();
+      this.unplace(ctx);
     }
     if (special === 'bomb') {
       // The fuse spark: a cached star sprite instead of a path every frame.
       const r = this.cell * 0.4;
       const size = 2 * r * (0.28 + 0.08 * Math.sin(this.time * 25)) * sx;
-      ctx.save();
-      ctx.translate(px + r * 0.8 * sx, py - r * 0.82 * sy);
-      ctx.rotate(this.time * 6);
+      this.place(ctx, px + r * 0.8 * sx, py - r * 0.82 * sy, this.time * 6);
       ctx.drawImage(this.sprites.particle('star', '#ffe14a'), -size / 2, -size / 2, size, size);
-      ctx.restore();
+      this.unplace(ctx);
     }
+  }
+
+  /** Camera · translate(x, y) · rotate(a) in one setTransform (cheaper than save/translate/rotate/restore). */
+  private place(ctx: Ctx, x: number, y: number, a: number): void {
+    const m = this.m;
+    const ma = m[0];
+    const mb = m[1];
+    const mc = m[2];
+    const md = m[3];
+    const me = m[4];
+    const mf = m[5];
+    const c = Math.cos(a);
+    const n = Math.sin(a);
+    ctx.setTransform(ma * c + mc * n, mb * c + md * n, -ma * n + mc * c, -mb * n + md * c, ma * x + mc * y + me, mb * x + md * y + mf);
+  }
+
+  private unplace(ctx: Ctx): void {
+    const m = this.m;
+    ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
   }
 
   private drawParticles(ctx: Ctx, ma: number, mb: number, mc: number, md: number, me: number, mf: number): void {

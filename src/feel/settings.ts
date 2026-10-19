@@ -23,13 +23,22 @@ interface Stored {
 
 const KEY = 'crown-cascade-settings-v1';
 
-const prefersReduced = (): boolean => {
-  try {
-    return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  } catch {
-    return false;
+/**
+ * The OS "reduce motion" preference. The media query is created once and
+ * kept current by a listener: this is read per tile per frame, and calling
+ * matchMedia() each time is slow and allocates.
+ */
+let osReduced = false;
+try {
+  if (typeof matchMedia === 'function') {
+    const mq = matchMedia('(prefers-reduced-motion: reduce)');
+    osReduced = mq.matches;
+    mq.addEventListener?.('change', (e) => (osReduced = e.matches));
   }
-};
+} catch {
+  osReduced = false;
+}
+const prefersReduced = (): boolean => osReduced;
 
 /** A first guess before any frame has been measured. */
 function guessQuality(): Quality {

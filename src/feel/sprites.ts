@@ -32,6 +32,8 @@ const OBSTACLE_INDEX = { box: 0, chest: 1, ice: 2, grass: 3, carpet: 4, exit: 5 
 
 /** Tile sprites are this many cells wide, leaving room for glows. */
 export const TILE_BOX = 1.7;
+/** Plain tiles and eggs need much less room (no glow): a tighter box halves their pixels. */
+export const PLAIN_BOX = 1.2;
 
 function canvas(w: number, h: number): Sprite {
   const c = document.createElement('canvas');
@@ -88,7 +90,7 @@ export class Sprites {
     const idx = (item ? 0 : special === 'none' ? 1 + (((color % 6) + 6) % 6) : SPECIAL_INDEX[special]) + (shadow ? 12 : 0);
     const hit = this.pieces[idx];
     if (hit) return hit;
-    const box = this.cell * TILE_BOX;
+    const box = this.cell * (item || special === 'none' ? PLAIN_BOX : TILE_BOX);
     const key = (item ? 'egg' : special === 'none' ? `p${color}` : special) + (shadow ? 's' : '');
     return (this.pieces[idx] = this.get(key, box, box, (ctx) => {
       if (shadow) {

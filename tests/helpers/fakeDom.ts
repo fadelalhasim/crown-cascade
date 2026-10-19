@@ -17,7 +17,8 @@ function stub(): Any {
       if (p === 'then') return undefined; // not a promise
       if (p === 'fillText' || p === 'strokeText') return (text: unknown) => drawnText.push(String(text));
       if (p === 'width' || p === 'height' || p === 'clientWidth' || p === 'clientHeight') return 400;
-      if (p === 'dataset' || p === 'style') return {};
+      if (p === 'dataset') return {};
+      if (p === 'style') return { setProperty() {} };
       return proxy;
     },
     apply: () => proxy,

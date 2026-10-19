@@ -956,3 +956,49 @@ small {
 .map-node .num {
   display: inline-block;
 }
+
+/* Board reaction layers (opacity set by the renderer; composited, no canvas cost). */
+.board-glow,
+.board-vignette,
+.board-rays {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+}
+.board-glow {
+  inset: var(--m, 0px);
+  border-radius: 16px;
+  box-shadow:
+    0 0 26px 8px rgba(255, 170, 70, 0.85),
+    inset 0 0 26px 6px rgba(255, 170, 70, 0.3);
+}
+.board-vignette {
+  inset: var(--m, 0px);
+  border-radius: 14px;
+  background: radial-gradient(ellipse at center, rgba(10, 5, 40, 0) 45%, rgba(10, 5, 40, 1) 100%);
+  z-index: 2;
+}
+.board-rays {
+  left: 50%;
+  top: 50%;
+  width: 150%;
+  aspect-ratio: 1;
+  margin: -75% 0 0 -75%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(rgba(255, 240, 200, 0.2) 0deg 7deg, rgba(255, 240, 200, 0) 7deg 30deg);
+  -webkit-mask-image: radial-gradient(circle, #000 25%, transparent 70%);
+  mask-image: radial-gradient(circle, #000 25%, transparent 70%);
+  animation: rays-spin 14s linear infinite;
+  will-change: opacity, transform;
+}
+@keyframes rays-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-rays {
+    animation: none;
+  }
+}
