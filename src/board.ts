@@ -141,7 +141,10 @@ const DIRS: Pos[] = [
   [0, -1],
   [-1, 0],
 ];
-const LINE_STEP = 0.035;
+/** Seconds between cells as a line clear travels (the view's rockets match it). */
+export const LINE_STEP = 0.035;
+/** Delay before a special set off by another one fires (presentation only). */
+export const CHAIN_GAP = 0.075;
 export const PROP_FLIGHT = 0.45;
 
 export function countLayout(layout: string[], type: 'box' | 'grass' | 'items' | 'carpet'): number {
@@ -606,7 +609,7 @@ export class Board {
       mark(clear, i, delay);
       if (t.special !== 'none' && !activated.has(t.id)) {
         activated.add(t.id);
-        queue.push({ kind: t.special, r, c, delay: delay + 0.05, from: source ? [source.r, source.c] : undefined });
+        queue.push({ kind: t.special, r, c, delay: delay + CHAIN_GAP, from: source ? [source.r, source.c] : undefined });
       }
     };
     const taken = () => new Set([...clear.keys(), ...boxHit.keys(), ...iceHit.keys(), ...chosen]);

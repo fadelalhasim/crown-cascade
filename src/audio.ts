@@ -113,6 +113,13 @@ export class Sfx {
     this.tone(180 + strength * 60, 0.06, { type: 'sine', vol: 0.03 + strength * 0.05, to: 110 });
   }
 
+  /** One light-ball beam; pitch climbs with each beam. */
+  beam(i: number, total: number): void {
+    if (i > 24 && i % 2) return;
+    const step = Math.min(i, 24);
+    this.tone(note(step * (12 / Math.max(8, Math.min(total, 24)))), 0.09, { type: 'triangle', vol: 0.07 });
+  }
+
   click(): void {
     this.tone(820, 0.06, { type: 'triangle', vol: 0.08 });
   }

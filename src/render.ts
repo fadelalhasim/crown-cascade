@@ -1,5 +1,5 @@
 import { drawFuseSpark, roundRect, type Ctx } from './art';
-import type { Act, Board, ClearEvents, Pos, Special } from './board';
+import { CHAIN_GAP, LINE_STEP, type Act, type Board, type ClearEvents, type Pos, type Special } from './board';
 import type { Sfx } from './audio';
 import { Camera } from './feel/camera';
 import { Clock } from './feel/clock';
@@ -75,6 +75,8 @@ interface Dying {
   popped: boolean;
   /** Pulled into a new special at this cell instead of popping. */
   pullTo?: Pos;
+  /** Destroyed by a blast (lighter pop, so big blasts stay readable). */
+  blast?: boolean;
   x0?: number;
   y0?: number;
 }
@@ -84,9 +86,28 @@ interface Effect {
   dur: number;
   start?: () => void;
   draw: (ctx: Ctx, p: number) => void;
+  /** Runs every frame while live (emitting trails), with progress 0-1. */
+  tick?: (p: number) => void;
 }
 
 const MARGIN = 0.75; // cells of canvas around the board for shake, zoom and debris
+
+/** Anticipation before a player-fired special goes off. */
+function windUp(kind: Act['kind']): number {
+  switch (kind) {
+    case 'light':
+    case 'lightConvert':
+    case 'clearAll':
+      return FEEL.light.chargeTime;
+    case 'propeller':
+    case 'tripleProp':
+      return FEEL.propeller.liftTime;
+    case 'hit':
+      return 0;
+    default:
+      return FEEL.rocket.windUp;
+  }
+}
 
 export class Renderer {
   board: Board | null = null;
@@ -552,6 +573,9 @@ export class Renderer {
   /** Schedules everything one clearing pass shows; returns how long it takes to settle. */
   private playPass(ev: ClearEvents, cascade: number): number {
     let last = 0;
+    // A special the player fired gets a short wind-up before everything happens.
+    const first = ev.acts.find((a) => (a.delay ?? 0) === 0 && a.consume?.length);
+    const lead = cascade === 0 && first ? windUp(first.kind) : 0;
     const converts = new Map<number, { special: Special; at: number }>();
     for (const a of ev.acts) {
       if (a.kind === 'lightConvert' && a.targets && a.converted) {
@@ -571,6 +595,7 @@ export class Renderer {
       const conv = converts.get(cl.id);
       const pullTo = cl.delay === 0 && cl.special === 'none' ? pulls.get(cl.r * W + cl.c) : undefined;
       this.dying.push({
+        blast: ev.acts.length > 0,
         pullTo,
         x0: v?.x ?? cl.c,
         y0: v?.y ?? cl.r,
@@ -579,15 +604,16 @@ export class Renderer {
         item: false,
         x: v?.x ?? cl.c,
         y: v?.y ?? cl.r,
-        t: -cl.delay,
+        t: -(cl.delay + lead),
         convertTo: conv?.special,
         convertAt: conv ? -conv.at : undefined,
         popped: false,
       });
       this.dropTile(cl.id);
-      last = Math.max(last, cl.delay);
+      last = Math.max(last, cl.delay + lead);
     }
     const later = (delay: number, fn: () => void) => {
+      delay += lead;
       last = Math.max(last, delay);
       if (delay <= 0) fn();
       else this.tweens.delayCall(delay, fn);
@@ -646,7 +672,7 @@ export class Renderer {
       });
       last = Math.max(last, M.pullTime + M.appearTime * 0.6);
     }
-    for (const a of ev.acts) last = Math.max(last, this.actFx(a));
+    for (const a of ev.acts) last = Math.max(last, this.actFx(a, lead));
     this.passSounds(ev, cascade);
     return last + FEEL.match.swellTime + FEEL.match.popTime * 0.85;
   }
@@ -691,15 +717,6 @@ export class Renderer {
         case 'cross':
         case 'bigCross':
           sfx.rocket(d);
-          break;
-        case 'bomb':
-        case 'bigBomb':
-        case 'clearAll':
-          sfx.bomb(d);
-          break;
-        case 'propeller':
-        case 'tripleProp':
-          sfx.propeller(d);
           break;
         case 'light':
         case 'lightConvert':
@@ -812,6 +829,7 @@ export class Renderer {
       const before = f.t;
       f.t += dt;
       if (before < 0 && f.t >= 0) f.start?.();
+      if (f.t >= 0 && f.tick) f.tick(Math.min(1, f.t / f.dur));
     }
     n = 0;
     for (const f of this.fx) if (f.t < f.dur) this.fx[n++] = f;
@@ -826,10 +844,11 @@ export class Renderer {
   }
 
   /** Visuals for one activation; returns when its last hit lands (seconds). */
-  private actFx(a: Act): number {
-    const d = a.delay ?? 0;
+  private actFx(a: Act, lead: number): number {
+    const d = (a.delay ?? 0) + lead;
     const b = this.board!;
-    const line = Math.max(b.cols, b.rows) * 0.035;
+    const line = Math.max(b.cols, b.rows) * LINE_STEP;
+    if (a.from) this.link(a.from, [a.r, a.c], d - CHAIN_GAP);
     switch (a.kind) {
       case 'rocketH':
         this.rocket(a.r, a.c, 'h', d);
@@ -843,133 +862,339 @@ export class Renderer {
         return d + line;
       case 'bigCross':
         for (let k = -1; k <= 1; k++) {
-          this.rocket(a.r + k, a.c, 'h', d);
-          this.rocket(a.r, a.c + k, 'v', d);
+          this.rocket(a.r + k, a.c, 'h', d, k === 0);
+          this.rocket(a.r, a.c + k, 'v', d, k === 0);
         }
         return d + line;
       case 'bomb':
-        this.ring(a.r, a.c, 2.6, d, 0.5);
-        return d + 0.1;
+        this.bomb(a.r, a.c, d, FEEL.bomb.ringRadius, FEEL.bomb.shake);
+        return d + 0.12;
       case 'bigBomb':
-        this.ring(a.r, a.c, 3.8, d, 0.9);
-        return d + 0.15;
+        this.bomb(a.r, a.c, d, 4, 0.7);
+        return d + 0.2;
       case 'clearAll':
-        this.ring(a.r, a.c, 9, d, 1);
-        this.tweens.delayCall(d, () => (this.flash = 0.8));
+        this.bomb(a.r, a.c, d, 9, 0.9);
+        this.tweens.delayCall(Math.max(0, d), () => (this.flash = 0.8));
         return d + (b.rows + b.cols) * 0.03;
       case 'propeller':
       case 'tripleProp':
-        for (const t of a.targets ?? []) this.propFlight([a.r, a.c], t, d);
+        (a.targets ?? []).forEach((t, i) => this.propeller([a.r, a.c], t, d, i, a.carry));
         return d + FEEL.propeller.flight;
       case 'light':
       case 'lightConvert':
-        this.beams([a.r, a.c], a.targets ?? [], d);
-        return d + 0.6;
+        return this.lightBall(a, d);
       case 'hit':
-        this.ring(a.r, a.c, 0.9, d, 0.25);
+        this.hammer(a.r, a.c, d);
         return d;
     }
   }
 
-  private rocket(r: number, c: number, dir: 'h' | 'v', delay: number): void {
+
+  /** Adds an effect; [tick] runs every frame while it is live (for trails). */
+  private addFx(delay: number, dur: number, draw: Effect['draw'], start?: () => void, tick?: Effect['tick']): void {
+    this.fx.push({ t: -delay, dur, draw, start, tick });
+  }
+
+  /**
+   * Rocket: two heads fly out from the cell at the same speed as the logic's
+   * line stagger, so tiles break in order as each head passes, with a
+   * glowing trail and sparks.
+   */
+  private rocket(r: number, c: number, dir: 'h' | 'v', delay: number, loud = true): void {
     const b = this.board!;
-    const len = Math.max(b.cols, b.rows) + 1;
+    const R = FEEL.rocket;
+    const len = (dir === 'h' ? b.cols : b.rows) + 1;
     const sprite = this.sprites.piece(0, dir === 'h' ? 'rocketH' : 'rocketV');
-    this.fx.push({
-      t: -delay,
-      dur: len * 0.035 + 0.15,
-      draw: (ctx, p) => {
-        const dist = Math.min(1, p * 1.2) * len;
-        for (const sgn of [-1, 1]) {
+    const dur = len * LINE_STEP + 0.12;
+    const heads = [-1, 1];
+    const pos = (t: number, sgn: number): [number, number] => {
+      const dist = Math.min(len, t / LINE_STEP);
+      return dir === 'h' ? [c + sgn * dist, r] : [c, r + sgn * dist];
+    };
+    this.addFx(
+      delay,
+      dur,
+      (ctx, p) => {
+        const t = p * dur;
+        const s = this.cell;
+        ctx.globalCompositeOperation = 'lighter';
+        for (const sgn of heads) {
+          const [hx, hy] = pos(t, sgn);
           const x0 = this.center(c);
           const y0 = this.center(r);
-          const x1 = this.center(dir === 'h' ? c + sgn * dist : c);
-          const y1 = this.center(dir === 'h' ? r : r + sgn * dist);
-          ctx.globalAlpha = 1 - p * 0.6;
-          ctx.strokeStyle = 'rgba(255, 238, 170, 0.9)';
-          ctx.lineWidth = this.cell * 0.3 * (1 - p * 0.5);
+          const x1 = this.center(hx);
+          const y1 = this.center(hy);
+          // Trail: fades toward the start and over time.
+          const g = ctx.createLinearGradient(x0, y0, x1, y1);
+          g.addColorStop(0, 'rgba(255, 170, 60, 0)');
+          g.addColorStop(0.7, 'rgba(255, 200, 90, 0.45)');
+          g.addColorStop(1, 'rgba(255, 250, 220, 0.95)');
+          ctx.globalAlpha = 1 - p * 0.7;
+          ctx.strokeStyle = g;
           ctx.lineCap = 'round';
+          ctx.lineWidth = s * 0.34;
           ctx.beginPath();
           ctx.moveTo(x0, y0);
           ctx.lineTo(x1, y1);
           ctx.stroke();
-          ctx.globalAlpha = 1;
-          const w = this.cell * TILE_BOX * 0.55;
+          ctx.lineWidth = s * 0.1;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+          ctx.stroke();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        const w = s * TILE_BOX * 0.62;
+        for (const sgn of heads) {
+          const [hx, hy] = pos(t, sgn);
           ctx.save();
-          ctx.translate(x1, y1);
+          ctx.translate(this.center(hx), this.center(hy));
+          // The sprite points along +x for H (+y rotated for V); flip for the back head.
           if (sgn < 0) ctx.rotate(Math.PI);
           ctx.drawImage(sprite, -w / 2, -w / 2, w, w);
           ctx.restore();
         }
       },
-    });
+      () => {
+        this.camera.shake(R.shake);
+        this.camera.recoil(dir === 'h' ? 0 : 0.04, dir === 'h' ? 0.04 : 0);
+        this.emit.flash(c + 0.5, r + 0.5, 1, '#fff2c0', 0.18);
+        if (loud) this.emit.sparks(c + 0.5, r + 0.5, '#ffd27a', 8, 7);
+      },
+      (p) => {
+        const t = p * dur;
+        for (const sgn of heads) {
+          const [hx, hy] = pos(t, sgn);
+          if (hx < -1 || hy < -1 || hx > b.cols || hy > b.rows) continue;
+          const back = dir === 'h' ? [-sgn, 0] : [0, -sgn];
+          this.emit.sparks(hx + 0.5, hy + 0.5, '#ffb84a', R.trailSparks, 4, back[0], back[1], 1.2);
+        }
+      },
+    );
   }
 
-  private ring(r: number, c: number, radius: number, delay: number, shake: number): void {
-    this.fx.push({
-      t: -delay,
-      dur: 0.4,
-      start: () => this.camera.shake(shake * 0.6),
-      draw: (ctx, p) => {
-        const x = this.center(c);
-        const y = this.center(r);
-        const rad = (0.3 + p * radius) * this.cell;
-        if (p < 0.4) {
-          ctx.globalAlpha = 0.5 - p;
-          ctx.fillStyle = '#fffadc';
-          ctx.beginPath();
-          ctx.arc(x, y, rad * 0.85, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.globalAlpha = 1 - p;
-        ctx.strokeStyle = '#ffdc8c';
-        ctx.lineWidth = this.cell * 0.25 * (1 - p);
+  /**
+   * Bomb: a shockwave ring, debris and smoke; nearby tiles that survive are
+   * pushed outward and spring back; medium camera shake.
+   */
+  private bomb(r: number, c: number, delay: number, radius: number, shake: number): void {
+    const B = FEEL.bomb;
+    const x = c + 0.5;
+    const y = r + 0.5;
+    this.addFx(
+      delay,
+      B.ringTime,
+      (ctx, p) => {
+        const s = this.cell;
+        const k = ease.cubicOut(p);
+        const rad = (0.4 + k * radius) * s;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = (1 - p) * 0.9;
+        ctx.strokeStyle = '#ffe2a0';
+        ctx.lineWidth = s * 0.32 * (1 - p) + 1;
         ctx.beginPath();
-        ctx.arc(x, y, rad, 0, Math.PI * 2);
+        ctx.arc(x * s, y * s, rad, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.globalAlpha = (1 - p) * 0.35;
+        ctx.fillStyle = '#fff6dc';
+        ctx.beginPath();
+        ctx.arc(x * s, y * s, rad * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
       },
-    });
+      () => {
+        this.camera.shake(shake);
+        this.emit.flash(x, y, 1.6, '#fff4d0', 0.22, 1);
+        this.emit.sparks(x, y, '#ffcc66', B.debris, 9);
+        this.emit.shards(x, y, '#3a4470', '#ffb03a', 8, 1.3);
+        this.emit.dust(x, y, '#d8c8b0', 6, 0.6);
+        this.sfx?.bomb();
+        this.pushTiles(r, c, radius);
+      },
+    );
   }
 
-  private propFlight(from: Pos, to: Pos, delay: number): void {
+  /** Surviving tiles near a blast lean away and spring back. */
+  private pushTiles(r: number, c: number, radius: number): void {
+    if (settings.reducedMotion) return;
+    const B = FEEL.bomb;
+    const reach = Math.max(B.pushRadius, radius + 1);
+    for (const v of this.tiles.values()) {
+      if (v.falling) continue;
+      const dx = v.x - c;
+      const dy = v.y - r;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 0.5 || dist > reach) continue;
+      const f = B.push * (1 - dist / reach);
+      this.tweens.kill(v, 'ox');
+      this.tweens.kill(v, 'oy');
+      this.tweens.to(v, 'ox', (dx / dist) * f, 0.06, { ease: ease.quadOut }).then(v, 'ox', 0, 0.4, { ease: ease.elasticOut });
+      this.tweens.to(v, 'oy', (dy / dist) * f, 0.06, { ease: ease.quadOut }).then(v, 'oy', 0, 0.4, { ease: ease.elasticOut });
+    }
+  }
+
+  /**
+   * Propeller: lifts off spinning, flies a curved path (with an air trail) to
+   * its target and dives in. [carry] is a special riding along (combos).
+   */
+  private propeller(from: Pos, to: Pos, delay: number, index: number, carry?: Special): void {
+    const P = FEEL.propeller;
     const sprite = this.sprites.piece(0, 'propeller');
-    this.fx.push({
-      t: -delay,
-      dur: FEEL.propeller.flight,
-      draw: (ctx, p) => {
-        const x = from[1] + (to[1] - from[1]) * p;
-        const y = from[0] + (to[0] - from[0]) * p - Math.sin(p * Math.PI) * 1.4;
-        const w = this.cell * TILE_BOX * (1 + 0.3 * Math.sin(p * Math.PI));
+    const carried = carry && carry !== 'none' && carry !== 'propeller' ? this.sprites.piece(0, carry) : null;
+    // Bezier control point: up and to the side (each propeller of a triple bends differently).
+    const side = index === 0 ? 1 : index === 1 ? -1 : 0.4;
+    const mx = (from[1] + to[1]) / 2 + side * 1.2;
+    const my = Math.min(from[0], to[0]) - P.arcHeight;
+    const at = (p: number): [number, number] => {
+      const q = 1 - p;
+      return [q * q * from[1] + 2 * q * p * mx + p * p * to[1], q * q * from[0] + 2 * q * p * my + p * p * to[0]];
+    };
+    let trail = 0;
+    this.addFx(
+      delay,
+      P.flight,
+      (ctx, p) => {
+        const s = this.cell;
+        const lift = Math.min(1, p / (P.liftTime / P.flight));
+        const fly = ease.sineInOut(Math.max(0, (p * P.flight - P.liftTime) / (P.flight - P.liftTime)));
+        const [cx, cy] = at(fly);
+        // Grows while airborne, then dives (shrinks) into the target.
+        const sc = 1 + 0.35 * lift * (1 - fly) + (P.diveScale - 1) * Math.sin(fly * Math.PI) * 0.4;
+        const w = s * TILE_BOX * sc;
         ctx.save();
-        ctx.translate(this.center(x), this.center(y));
-        ctx.rotate(this.time * 9);
+        ctx.translate(this.center(cx), this.center(cy) - lift * s * 0.15 * (1 - fly));
+        if (carried) {
+          const cw = w * 0.7;
+          ctx.drawImage(carried, -cw / 2, -cw / 2 + s * 0.2, cw, cw);
+        }
+        ctx.rotate(this.time * 22);
         ctx.drawImage(sprite, -w / 2, -w / 2, w, w);
         ctx.restore();
       },
+      () => this.sfx?.propeller(),
+      (p) => {
+        trail += 1;
+        if (trail % 2) return;
+        const fly = Math.max(0, (p * P.flight - P.liftTime) / (P.flight - P.liftTime));
+        if (fly <= 0) return;
+        const [cx, cy] = at(ease.sineInOut(fly));
+        this.emit.dust(cx + 0.5, cy + 0.5, '#e8f8ff', 1, 0.18);
+      },
+    );
+    // Dive impact.
+    this.tweens.delayCall(Math.max(0, delay + P.flight), () => {
+      this.emit.ring(to[1] + 0.5, to[0] + 0.5, 0.9, '#bff4ff', 0.25, 0.8);
+      this.emit.dust(to[1] + 0.5, to[0] + 0.5, '#e8f8ff', 4, 0.35);
+      this.camera.shake(P.shake);
     });
   }
 
-  private beams(from: Pos, targets: Pos[], delay: number): void {
-    this.fx.push({
-      t: -delay,
-      dur: 0.6,
-      draw: (ctx, p) => {
-        ctx.globalAlpha = p < 0.3 ? p / 0.3 : 1 - (p - 0.3) / 0.7;
-        ctx.lineWidth = this.cell * 0.08;
+  /**
+   * Light ball: gathers energy, then shoots beams one by one to every target
+   * (in the logic's order), each target glowing before it pops; rising pitch.
+   */
+  private lightBall(a: Act, d: number): number {
+    const L = FEEL.light;
+    const targets = a.targets ?? [];
+    const convert = a.kind === 'lightConvert';
+    // Must match the logic's target schedule (board.ts runAct).
+    const hitAt = (k: number) => (convert ? 0.35 + k * 0.04 : 0.15 + k * 0.02);
+    const dur = hitAt(Math.max(0, targets.length - 1)) + L.beamLife + 0.1;
+    const ball = this.sprites.piece(0, 'light');
+    const ox = this.center(a.c);
+    const oy = this.center(a.r);
+    let fired = 0;
+    this.addFx(
+      d,
+      dur,
+      (ctx, p) => {
+        const s = this.cell;
+        const t = p * dur;
+        // The ball itself: swells and spins while it fires.
+        const charge = Math.min(1, t / L.chargeTime);
+        const fade = Math.max(0, (t - (dur - 0.15)) / 0.15);
+        const w = s * TILE_BOX * (1 + 0.4 * charge) * (1 - fade);
+        if (w > 1) {
+          ctx.save();
+          ctx.translate(ox, oy);
+          ctx.rotate(this.time * 8);
+          ctx.drawImage(ball, -w / 2, -w / 2, w, w);
+          ctx.restore();
+        }
+        ctx.globalCompositeOperation = 'lighter';
         ctx.lineCap = 'round';
-        targets.forEach(([r, c], i) => {
-          ctx.strokeStyle = `hsl(${(i * 47 + this.time * 240) % 360}, 100%, 72%)`;
-          const mx = (this.center(from[1]) + this.center(c)) / 2 + Math.sin(i * 3.1 + this.time * 30) * this.cell * 0.2;
-          const my = (this.center(from[0]) + this.center(r)) / 2 + Math.cos(i * 2.3 + this.time * 30) * this.cell * 0.2;
+        targets.forEach(([r, c], k) => {
+          const age = t - (hitAt(k) - 0.05);
+          if (age < 0 || age > L.beamLife) return;
+          const q = age / L.beamLife;
+          const tx = this.center(c);
+          const ty = this.center(r);
+          ctx.globalAlpha = 1 - q;
+          ctx.strokeStyle = `hsl(${(k * 47) % 360}, 100%, 75%)`;
+          ctx.lineWidth = s * 0.16 * (1 - q * 0.6);
           ctx.beginPath();
-          ctx.moveTo(this.center(from[1]), this.center(from[0]));
-          ctx.lineTo(mx, my);
-          ctx.lineTo(this.center(c), this.center(r));
+          ctx.moveTo(ox, oy);
+          ctx.quadraticCurveTo((ox + tx) / 2 + Math.sin(k * 2.7) * s * 0.6, (oy + ty) / 2 + Math.cos(k * 1.9) * s * 0.6, tx, ty);
           ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = s * 0.05;
+          ctx.stroke();
+          // Target glow.
+          const gw = s * 1.3 * (1 + q * 0.3);
+          ctx.drawImage(this.sprites.glow(), tx - gw / 2, ty - gw / 2, gw, gw);
         });
+        ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
       },
+      () => {
+        this.camera.shake(L.shake * 0.5);
+        this.emit.ring(a.c + 0.5, a.r + 0.5, 1.2, '#ffffff', 0.3, 0.9);
+      },
+      (p) => {
+        const t = p * dur;
+        // One sparkle and one rising note per beam as it leaves.
+        while (fired < targets.length && t >= hitAt(fired) - 0.05) {
+          const [r, c] = targets[fired];
+          this.emit.sparkles(c + 0.5, r + 0.5, '#ffffff', 2, 2);
+          this.sfx?.beam(fired, targets.length);
+          fired++;
+        }
+      },
+    );
+    return d + hitAt(Math.max(0, targets.length - 1));
+  }
+
+  /** Hammer: a quick smash with a ring and dust. */
+  private hammer(r: number, c: number, delay: number): void {
+    this.tweens.delayCall(Math.max(0, delay), () => {
+      this.emit.ring(c + 0.5, r + 0.5, 0.9, '#ffffff', 0.25, 0.9);
+      this.emit.dust(c + 0.5, r + 0.5, '#e8e0d0', 5, 0.4);
+      this.emit.sparks(c + 0.5, r + 0.5, '#ffe9a0', 6, 6);
+      this.camera.shake(0.25);
+      this.camera.punch(0.015);
+    });
+  }
+
+  /** A bright arc from a special to one it set off, so chains can be followed. */
+  private link(from: Pos, to: Pos, delay: number): void {
+    this.addFx(Math.max(0, delay), FEEL.chain.linkTime, (ctx, p) => {
+      const s = this.cell;
+      const x0 = this.center(from[1]);
+      const y0 = this.center(from[0]);
+      const x1 = this.center(to[1]);
+      const y1 = this.center(to[0]);
+      const head = Math.min(1, p * 2.5);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 1 - p;
+      ctx.strokeStyle = '#fff3b0';
+      ctx.lineWidth = s * 0.1;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo((x0 + x1) / 2 - (y1 - y0) * 0.25, (y0 + y1) / 2 + (x1 - x0) * 0.25, x0 + (x1 - x0) * head, y0 + (y1 - y0) * head);
+      ctx.stroke();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
     });
   }
 
@@ -981,12 +1206,13 @@ export class Renderer {
       this.emit.gold(x, y);
       return;
     }
-    if (d.special !== 'none') {
-      this.emit.sparkles(x, y, '#ffe27a', 6, 3);
-      this.emit.flash(x, y, 1, '#fff4c0', 0.18);
+    if (d.special !== 'none') return; // the special's own effect plays
+    const sw = Sprites.color(d.color);
+    if (d.blast) {
+      this.emit.shards(x, y, sw.main, sw.dark, 4, 1.2);
+      this.emit.sparkles(x, y, sw.light, 1);
       return;
     }
-    const sw = Sprites.color(d.color);
     this.emit.shards(x, y, sw.main, sw.dark);
     this.emit.sparkles(x, y, sw.light);
     this.emit.flash(x, y, 0.7, '#ffffff', FEEL.match.flashTime, 0.6);
@@ -1127,7 +1353,7 @@ export class Renderer {
       ctx.globalAlpha = alpha;
       ctx.drawImage(shadow, px - s / 2, py + s * 0.3, s, s * 0.3);
       this.drawPiece(ctx, v.color, v.special, v.item, px, py, sc * v.sx, sc * v.sy, v.rot, box);
-      if (v.press > 0.01 || v.shine > 0.01) glows++;
+      if (v.press > 0.01 || v.shine > 0.01 || v.special !== 'none') glows++;
     }
     ctx.globalAlpha = 1;
     if (glows) this.drawGlows(ctx, hintWave);
@@ -1136,7 +1362,14 @@ export class Renderer {
     for (const d of this.dying) {
       let sc = 1;
       let alpha = 1;
-      if (d.t > 0) {
+      if (d.special !== 'none' && !d.item) {
+        if (d.t >= 0) continue; // its effect draws it from here
+        const W = FEEL.rocket.windUp + 0.04;
+        if (d.t > -W) {
+          const q = 1 + d.t / W;
+          sc = 1 + (FEEL.rocket.windUpScale - 1) * Math.sin(q * Math.PI * 0.5) + 0.05 * Math.sin(q * 40);
+        }
+      } else if (d.t > 0) {
         if (d.pullTo) {
           const q = Math.min(1, d.t / FEEL.merge.pullTime);
           sc = 1 - 0.45 * q;
@@ -1213,6 +1446,11 @@ export class Renderer {
       let a = 0;
       if (v.press > 0.01) a = Math.max(a, 0.45 * v.press);
       if (v.shine > 0.01) a = Math.max(a, 0.5 * Math.sin((1 - v.shine) * Math.PI));
+      if (v.special !== 'none' && !v.item) {
+        // Each special keeps a soft glow of its own so it stands out on the board.
+        const pulse = 0.5 + 0.5 * Math.sin(this.time * 4 + v.id);
+        a = Math.max(a, (v.special === 'light' ? 0.35 : 0.18) + 0.14 * pulse);
+      }
       if (hint && !v.falling && ((hint[0][0] === v.ty && hint[0][1] === v.tx) || (hint[1][0] === v.ty && hint[1][1] === v.tx))) {
         a = Math.max(a, 0.12 + 0.28 * hintWave);
       }
