@@ -92,6 +92,24 @@ interface Effect {
 
 const MARGIN = 0.75; // cells of canvas around the board for shake, zoom and debris
 
+/** How big a combo feels. */
+function comboTier(kind: Act['kind']): keyof typeof FEEL.combos {
+  switch (kind) {
+    case 'clearAll':
+      return 'huge';
+    case 'lightConvert':
+    case 'bigBomb':
+    case 'bigCross':
+      return 'big';
+    case 'cross':
+    case 'tripleProp':
+    case 'propeller':
+      return 'medium';
+    default:
+      return 'small';
+  }
+}
+
 /** Anticipation before a player-fired special goes off. */
 function windUp(kind: Act['kind']): number {
   switch (kind) {
@@ -138,6 +156,8 @@ export class Renderer {
   private skipping = false;
   /** True while a list of events is playing. */
   playing = false;
+  /** Called when a combo lands (praise text, music duck). */
+  onCombo: ((tier: keyof typeof FEEL.combos) => void) | null = null;
   /** The event being played (debug overlay). */
   current = "";
   private flash = 0;
@@ -582,7 +602,8 @@ export class Renderer {
         a.targets.forEach(([r, c], i) => {
           const sp = a.converted![i];
           const id = this.vm!.idAt(r, c);
-          if (id !== null && sp && sp !== 'none') converts.set(id, { special: sp, at: (a.delay ?? 0) + 0.2 });
+          // One by one, ahead of each target's hit (logic: 0.35 + k * 0.04).
+          if (id !== null && sp && sp !== 'none') converts.set(id, { special: sp, at: (a.delay ?? 0) + lead + 0.12 + i * 0.04 });
         });
       }
     }
@@ -804,6 +825,9 @@ export class Renderer {
         if (d.convertAt >= 0) {
           d.special = d.convertTo;
           d.convertTo = undefined;
+          this.emit.sparkles(d.x + 0.5, d.y + 0.5, '#ffffff', 3, 2);
+          this.emit.flash(d.x + 0.5, d.y + 0.5, 0.8, '#fff6c8', 0.15, 0.7);
+          this.sfx?.convert();
         }
       }
       if (d.pullTo) {
@@ -834,7 +858,7 @@ export class Renderer {
     n = 0;
     for (const f of this.fx) if (f.t < f.dur) this.fx[n++] = f;
     this.fx.length = n;
-    this.flash = Math.max(0, this.flash - dt * 2);
+    this.flash = Math.max(0, this.flash - dt * 2.5);
   }
 
   // -------------------------------------------------------------- effects
@@ -849,6 +873,8 @@ export class Renderer {
     const b = this.board!;
     const line = Math.max(b.cols, b.rows) * LINE_STEP;
     if (a.from) this.link(a.from, [a.r, a.c], d - CHAIN_GAP);
+    // Two specials swapped together: a combo with its own impact.
+    if ((a.consume?.length ?? 0) >= 2) this.comboImpact(comboTier(a.kind), d, a);
     switch (a.kind) {
       case 'rocketH':
         this.rocket(a.r, a.c, 'h', d);
@@ -857,24 +883,29 @@ export class Renderer {
         this.rocket(a.r, a.c, 'v', d);
         return d + line;
       case 'cross':
-        this.rocket(a.r, a.c, 'h', d);
-        this.rocket(a.r, a.c, 'v', d);
+        // Two crossing trails from one point.
+        this.rocket(a.r, a.c, 'h', d, true, 1.35);
+        this.rocket(a.r, a.c, 'v', d, true, 1.35);
+        this.star(a.r, a.c, d, 1.6);
         return d + line;
       case 'bigCross':
+        // Three-wide row and column, the middle ones brightest.
         for (let k = -1; k <= 1; k++) {
-          this.rocket(a.r + k, a.c, 'h', d, k === 0);
-          this.rocket(a.r, a.c + k, 'v', d, k === 0);
+          this.rocket(a.r + k, a.c, 'h', d, k === 0, k === 0 ? 1.7 : 1.1);
+          this.rocket(a.r, a.c + k, 'v', d, k === 0, k === 0 ? 1.7 : 1.1);
         }
+        this.star(a.r, a.c, d, 2.4);
         return d + line;
       case 'bomb':
         this.bomb(a.r, a.c, d, FEEL.bomb.ringRadius, FEEL.bomb.shake);
         return d + 0.12;
       case 'bigBomb':
-        this.bomb(a.r, a.c, d, 4, 0.7);
-        return d + 0.2;
+        // A double shockwave: a fast inner ring, then a wide outer one.
+        this.bomb(a.r, a.c, d, 2.6, 0.5);
+        this.bomb(a.r, a.c, d + 0.11, 4.6, 0.8);
+        return d + 0.25;
       case 'clearAll':
-        this.bomb(a.r, a.c, d, 9, 0.9);
-        this.tweens.delayCall(Math.max(0, d), () => (this.flash = 0.8));
+        this.whiteout(a.r, a.c, d);
         return d + (b.rows + b.cols) * 0.03;
       case 'propeller':
       case 'tripleProp':
@@ -900,7 +931,7 @@ export class Renderer {
    * line stagger, so tiles break in order as each head passes, with a
    * glowing trail and sparks.
    */
-  private rocket(r: number, c: number, dir: 'h' | 'v', delay: number, loud = true): void {
+  private rocket(r: number, c: number, dir: 'h' | 'v', delay: number, loud = true, width = 1): void {
     const b = this.board!;
     const R = FEEL.rocket;
     const len = (dir === 'h' ? b.cols : b.rows) + 1;
@@ -932,12 +963,12 @@ export class Renderer {
           ctx.globalAlpha = 1 - p * 0.7;
           ctx.strokeStyle = g;
           ctx.lineCap = 'round';
-          ctx.lineWidth = s * 0.34;
+          ctx.lineWidth = s * 0.34 * width;
           ctx.beginPath();
           ctx.moveTo(x0, y0);
           ctx.lineTo(x1, y1);
           ctx.stroke();
-          ctx.lineWidth = s * 0.1;
+          ctx.lineWidth = s * 0.1 * width;
           ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
           ctx.stroke();
         }
@@ -1162,6 +1193,104 @@ export class Renderer {
       },
     );
     return d + hitAt(Math.max(0, targets.length - 1));
+  }
+
+  /**
+   * The weight of a combo: hit-stop (freeze), trauma shake, punch zoom, a
+   * low-alpha board flash and a vibration pattern, scaled by its tier.
+   */
+  private comboImpact(tier: keyof typeof FEEL.combos, delay: number, a: Act): void {
+    const T = FEEL.combos[tier];
+    this.tweens.delayCall(Math.max(0, delay), () => {
+      if (settings.feature.hitStop) this.clock.hitStop(settings.reducedMotion ? T.hitStop * 0.5 : T.hitStop);
+      this.camera.shake(T.trauma);
+      this.camera.punch(T.punch);
+      this.flash = Math.max(this.flash, T.flash);
+      settings.vibrate(T.vibrate);
+      this.emit.flash(a.c + 0.5, a.r + 0.5, 2.2, '#ffffff', 0.3, 1);
+      this.sfx?.combo(tier);
+      this.onCombo?.(tier);
+    });
+  }
+
+  /** A star-shaped flare at a combo's center. */
+  private star(r: number, c: number, delay: number, size: number): void {
+    this.addFx(Math.max(0, delay), 0.35, (ctx, p) => {
+      const s = this.cell;
+      const w = s * size * (0.6 + p * 1.4);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 1 - p;
+      ctx.save();
+      ctx.translate(this.center(c), this.center(r));
+      ctx.rotate(p * 1.5);
+      ctx.drawImage(this.sprites.particle('star', '#fff6c8'), -w / 2, -w / 2, w, w);
+      ctx.restore();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+    });
+  }
+
+  /**
+   * Light + light: the whole board charges with light, then clears from the
+   * center outward in a wave (matching the logic's distance stagger).
+   */
+  private whiteout(r: number, c: number, delay: number): void {
+    const b = this.board!;
+    const reach = b.rows + b.cols;
+    const dur = reach * 0.03 + 0.35;
+    const charge = FEEL.light.chargeTime;
+    this.addFx(Math.max(0, delay - charge), charge, (ctx, p) => {
+      const s = this.cell;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.35 * p;
+      ctx.fillStyle = '#fff6dc';
+      ctx.fillRect(0, 0, b.cols * s, b.rows * s);
+      const w = s * (1.5 + p * 2.5);
+      ctx.globalAlpha = p;
+      ctx.drawImage(this.sprites.glow(), this.center(c) - w / 2, this.center(r) - w / 2, w, w);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+    });
+    this.addFx(
+      Math.max(0, delay),
+      dur,
+      (ctx, p) => {
+        const s = this.cell;
+        const rad = ((p * dur) / 0.03) * s; // manhattan radius in px
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = (1 - p) * 0.9;
+        ctx.strokeStyle = '#fffbe8';
+        ctx.lineWidth = s * 0.5 * (1 - p) + 2;
+        const x = this.center(c);
+        const y = this.center(r);
+        ctx.beginPath();
+        ctx.moveTo(x, y - rad);
+        ctx.lineTo(x + rad, y);
+        ctx.lineTo(x, y + rad);
+        ctx.lineTo(x - rad, y);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.globalAlpha = (1 - p) * 0.25;
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+      },
+      () => {
+        this.flash = Math.max(this.flash, 0.6);
+        this.emit.ring(c + 0.5, r + 0.5, 6, '#ffffff', 0.6, 1);
+      },
+      (p) => {
+        // Sparkles ride the wave front.
+        const rad = (p * dur) / 0.03;
+        for (let k = 0; k < 3; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const x = c + 0.5 + Math.cos(a) * rad * 0.7;
+          const y = r + 0.5 + Math.sin(a) * rad * 0.7;
+          if (x > 0 && y > 0 && x < b.cols && y < b.rows) this.emit.sparkles(x, y, '#ffffff', 1, 1.5);
+        }
+      },
+    );
   }
 
   /** Hammer: a quick smash with a ring and dust. */
@@ -1412,11 +1541,12 @@ export class Renderer {
     this.drawParticles(ctx, ma, mb, mc, md, me, mf);
 
     if (this.flash > 0) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = Math.min(1, this.flash);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      ctx.fillStyle = '#fff8e8';
+      ctx.fillRect(-s * 0.3, -s * 0.3, b.cols * s + s * 0.6, b.rows * s + s * 0.6);
       ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
     }
   }
 

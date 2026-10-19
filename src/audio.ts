@@ -120,6 +120,19 @@ export class Sfx {
     this.tone(note(step * (12 / Math.max(8, Math.min(total, 24)))), 0.09, { type: 'triangle', vol: 0.07 });
   }
 
+  /** A combo landing; bigger tiers are lower and longer. */
+  combo(tier: 'small' | 'medium' | 'big' | 'huge'): void {
+    const k = { small: 0, medium: 1, big: 2, huge: 3 }[tier];
+    this.noise(0.4 + k * 0.15, { vol: 0.25 + k * 0.08, freq: 900, to: 80 });
+    this.tone(110 - k * 15, 0.5 + k * 0.1, { type: 'sine', vol: 0.3, to: 40 });
+    [0, 4, 7, 12].slice(0, k + 1).forEach((s, i) => this.tone(note(s + 7), 0.3, { type: 'triangle', vol: 0.08, delay: 0.05 + i * 0.05 }));
+  }
+
+  /** A tile turning into a special (light-ball combos, bonus). */
+  convert(): void {
+    this.tone(note(19), 0.08, { type: 'triangle', vol: 0.05 });
+  }
+
   click(): void {
     this.tone(820, 0.06, { type: 'triangle', vol: 0.08 });
   }
