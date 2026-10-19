@@ -66,7 +66,7 @@ function show(screen: Screen): void {
       el.classList.add('enter');
     }
   }
-  sfx.music(screen === 'play' ? 'play' : 'home');
+  sfx.music(screen === 'play' ? 'play' : screen === 'map' ? 'map' : 'home');
   $('topbar').classList.toggle('hidden', screen === 'play');
   if (screen !== 'play') {
     if (game) game.disposed = true;
@@ -829,6 +829,7 @@ if (import.meta.env.DEV) {
     },
     renderer,
     overlay,
+    sfx,
     ui,
     settings,
     save,

@@ -661,6 +661,7 @@ export class Renderer {
         this.jolt[b.r][b.c] = 1;
         if (chest) this.emit.sparkles(b.c + 0.5, b.r + 0.5, '#ffe27a', 3);
         else this.emit.splinters(b.c + 0.5, b.r + 0.5, b.hp === 0);
+        this.sfx?.crack();
         if (b.hp === 0) this.camera.shake(0.06);
       });
     }
@@ -669,6 +670,7 @@ export class Renderer {
         this.addFloat(k.c + 0.5, k.r + 0.2, '+' + CHEST_COINS + ' 🪙', '#ffd23f', 0.62, 0);
         this.ob.chest[k.r][k.c] = false;
         this.emit.coins(k.c + 0.5, k.r + 0.5);
+        for (let i = 0; i < 4; i++) this.sfx?.coin(i * 0.07);
         this.emit.splinters(k.c + 0.5, k.r + 0.5, true);
         this.camera.shake(0.15);
       });
@@ -677,6 +679,7 @@ export class Renderer {
       later(g.delay, () => {
         this.ob.grass[g.r][g.c] = false;
         this.emit.leaves(g.c + 0.5, g.r + 0.5);
+        this.sfx?.grass();
       });
     }
     for (const i of ev.ice) {
@@ -684,6 +687,7 @@ export class Renderer {
         this.ob.ice[i.r][i.c] = i.left;
         this.jolt[i.r][i.c] = 1;
         this.emit.ice(i.c + 0.5, i.r + 0.5, i.left === 0);
+        this.sfx?.ice();
       });
     }
     for (const k of ev.carpet) {
@@ -691,6 +695,7 @@ export class Renderer {
         this.ob.carpet[k.r][k.c] = true;
         this.unroll[k.r][k.c] = 0;
         this.emit.carpet(k.c + 0.5, k.r + 0.5);
+        this.sfx?.carpet();
       });
     }
     const M = FEEL.merge;
@@ -745,7 +750,7 @@ export class Renderer {
   private passSounds(ev: ClearEvents, cascade: number): void {
     const sfx = this.sfx;
     if (!sfx) return;
-    if (ev.groups) sfx.match(cascade);
+    if (ev.groups) sfx.match(cascade, Math.round(ev.cleared.length / ev.groups));
     for (const a of ev.acts.slice(0, 8)) {
       const d = a.delay ?? 0;
       switch (a.kind) {
@@ -764,8 +769,6 @@ export class Renderer {
           break;
       }
     }
-    if (ev.boxes.length) sfx.crack(Math.min(...ev.boxes.map((b) => b.delay)));
-    if (ev.ice.length) sfx.ice(Math.min(...ev.ice.map((i) => i.delay)));
   }
 
   // -------------------------------------------------------------- frame
