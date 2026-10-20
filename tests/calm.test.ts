@@ -88,4 +88,43 @@ describe('a calm board: nothing shines at rest', () => {
     expect('shine' in settings.feature).toBe(false);
     settings.quality = 'auto';
   });
+
+  /** Runs [seconds] of idle and returns the most tiles in an idle detail at once, and starts per frame. */
+  const watchIdle = (seconds: number) => {
+    const view = idleView();
+    const raw = view as unknown as { idleNow: number; idleStarted: number };
+    let most = 0;
+    let mostStarts = 0;
+    let total = 0;
+    for (let k = 0; k < seconds * 60; k++) {
+      view.frame(1 / 60);
+      most = Math.max(most, raw.idleNow);
+      mostStarts = Math.max(mostStarts, raw.idleStarted);
+      total += raw.idleNow;
+    }
+    return { most, mostStarts, total };
+  };
+
+  it('idle motion stays inside the attention budget (and is calmer than Phase B)', () => {
+    settings.quality = 'high';
+    const calm = watchIdle(60);
+    const tiles = 8 * 9 - 5; // the idle board's plain tiles (not specials)
+    expect(calm.total).toBeGreaterThan(0); // still alive on a close look
+    expect(calm.most).toBeLessThanOrEqual(Math.max(1, Math.round(FEEL.idle.maxActive * tiles)) + 1);
+    expect(calm.mostStarts).toBeLessThanOrEqual(1);
+    settings.idleMotion = 'B';
+    const lively = watchIdle(60);
+    settings.idleMotion = 'C';
+    expect(lively.most).toBeGreaterThan(calm.most);
+    expect(lively.total).toBeGreaterThan(calm.total * 2);
+    settings.quality = 'auto';
+  });
+
+  it('reduced motion: no idle motion at all', () => {
+    settings.quality = 'high';
+    settings.reduceMotion = true;
+    expect(watchIdle(30).total).toBe(0);
+    settings.reduceMotion = false;
+    settings.quality = 'auto';
+  });
 });

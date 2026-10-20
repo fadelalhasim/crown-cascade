@@ -80,8 +80,11 @@ class TileView {
   /** Per-tile gravity multiplier (deterministic variation). */
   grav = 1;
   /** Idle-detail period and the game time its next window starts (computed once, not per frame). */
-  idlePeriod = 0;
+  /** Idle detail period as a factor of FEEL.idle.every (deterministic per tile). */
+  idlePeriod = 1;
   idleNext = 0;
+  /** In an idle detail right now (counts toward the attention budget). */
+  idleOn = false;
   [key: string]: unknown;
 }
 
@@ -121,6 +124,10 @@ const BEAM_COLORS = Array.from({ length: 8 }, (_, k) => `hsl(${(k * 47) % 360}, 
 
 /** Scratch slot for idle details: dx, dy, scale, rotation (no allocation per tile). */
 const IDLE = [0, 0, 1, 0];
+
+type IdleParams = typeof FEEL.idle;
+/** Phase B's livelier idle values, kept for the debug idle A/B switch. */
+const IDLE_B: IdleParams = { every: 5.5, time: 0.7, amp: 1, maxActive: 1, breathe: 0.035, breatheSpeed: 3.2, propellerSpin: 3, lightSpin: 2 };
 
 /** A tile color's pop style. */
 function popStyle(color: number): (typeof FEEL.tiles.pop)[number] {
@@ -235,6 +242,10 @@ export class Renderer {
   private motionDone = new Set<() => void>();
   /** Watchdog: seconds playback has waited with nothing animating. */
   private stall = 0;
+  /** Attention budget: tiles in an idle detail last frame, this frame, and started this frame. */
+  private idlePrev = 0;
+  private idleNow = 0;
+  private idleStarted = 0;
   private stallWake: (() => void) | null = null;
 
   /** Static floor layer (background, grass, settled carpet, exits) on its own canvas. */
@@ -383,8 +394,9 @@ export class Renderer {
     v.scale = v.sx = v.sy = v.alpha = 1;
     v.rot = v.ox = v.oy = v.press = 0;
     v.lift = v.enter = v.grav = 1;
-    v.idlePeriod = FEEL.tiles.idleEvery * vary(0.25, id, 6);
-    v.idleNext = this.time + hash01(id, 7) * v.idlePeriod;
+    v.idlePeriod = vary(0.25, id, 6);
+    v.idleNext = this.time + hash01(id, 7) * v.idlePeriod * this.idleParams().every;
+    v.idleOn = false;
     v.svx = v.svy = v.jx = v.jy = v.jvx = v.jvy = v.dragX = v.dragY = v.ovx = v.ovy = 0;
     v.wob = v.jig = v.dragging = v.offs = false;
     this.tiles.set(id, v);
@@ -2282,17 +2294,36 @@ export class Renderer {
   private idleDetail(v: TileView): void {
     IDLE[0] = IDLE[1] = IDLE[3] = 0;
     IDLE[2] = 1;
-    if (settings.motion === 'A' || settings.reducedMotion || settings.tier === 'low' || v.special !== 'none' || v.item || v.falling) return;
-    if (this.time < v.idleNext) return;
-    const T = FEEL.tiles;
-    const t = this.time - v.idleNext;
-    if (t > T.idleTime) {
-      v.idleNext += v.idlePeriod * Math.max(1, Math.ceil(t / v.idlePeriod));
+    if (settings.motion === 'A' || settings.reducedMotion || settings.tier === 'low' || v.special !== 'none' || v.item || v.falling) {
+      v.idleOn = false;
       return;
     }
-    const q = t / T.idleTime;
-    const env = Math.sin(q * Math.PI); // in and out
-    switch (T.idle[((v.color % 6) + 6) % 6]) {
+    if (this.time < v.idleNext) return;
+    const P = this.idleParams();
+    const period = v.idlePeriod * P.every;
+    const t = this.time - v.idleNext;
+    if (t > P.time) {
+      v.idleOn = false;
+      v.idleNext += period * Math.max(1, Math.ceil(t / period));
+      return;
+    }
+    if (!v.idleOn) {
+      // Attention budget: no new detail while the board plays a move, or when
+      // enough tiles are already moving; try again a little later.
+      const calm = P !== IDLE_B;
+      // At most one new detail per frame, so tiles never start in sync.
+      const full = this.idleStarted > 0 || this.idlePrev + this.idleStarted >= Math.max(1, Math.round(P.maxActive * this.tiles.size));
+      if (calm && (this.playing || full)) {
+        v.idleNext = this.time + P.every * (0.15 + 0.35 * hash01(v.id, Math.floor(this.time * 4)));
+        return;
+      }
+      v.idleOn = true;
+      this.idleStarted++;
+    }
+    this.idleNow++;
+    const q = t / P.time;
+    const env = Math.sin(q * Math.PI) * P.amp; // in and out
+    switch (FEEL.tiles.idle[((v.color % 6) + 6) % 6]) {
       case 'beat':
         IDLE[2] = 1 + 0.06 * env * Math.abs(Math.sin(q * Math.PI * 4));
         break;
@@ -2313,6 +2344,11 @@ export class Renderer {
         IDLE[3] = 0.4 * ease.sineInOut(q) * env;
         break;
     }
+  }
+
+  /** The idle motion values in use: calm (FEEL.idle) or Phase B's (debug A/B). */
+  private idleParams(): IdleParams {
+    return settings.idleMotion === 'B' ? IDLE_B : FEEL.idle;
   }
 
   /** Obstacle wobble decay and carpet unrolling. */
@@ -2446,7 +2482,10 @@ export class Renderer {
     const box = s * TILE_BOX;
     const hint = this.hint;
     const H = FEEL.hint;
-    const I = FEEL.idle;
+    const I = this.idleParams();
+    const reduced = settings.reducedMotion;
+    this.idlePrev = this.idleNow;
+    this.idleNow = this.idleStarted = 0;
     const pressScale = FEEL.touch.pressScale - 1;
     const refillScale = FEEL.refill.startScale;
     // Hint: both tiles pulse and nudge toward each other.
@@ -2466,7 +2505,7 @@ export class Renderer {
           ny = (o[0] - v.ty) * H.nudge * hintWave;
         }
       }
-      if (v.special !== 'none' && !v.item) sc *= 1 + I.breathe * Math.sin(this.time * I.breatheSpeed + v.id * 1.7);
+      if (v.special !== 'none' && !v.item && !reduced) sc *= 1 + I.breathe * Math.sin(this.time * I.breatheSpeed + v.id * 1.7);
       this.idleDetail(v);
       sc *= IDLE[2];
       nx += IDLE[0];
@@ -2527,7 +2566,8 @@ export class Renderer {
 
     if (this.selected) {
       const [r, c] = this.selected;
-      ctx.globalAlpha = 0.75 + 0.25 * Math.sin(this.time * 8);
+      // A steady outline: it marks the player's choice without blinking at them.
+      ctx.globalAlpha = settings.idleMotion === 'B' && !settings.reducedMotion ? 0.75 + 0.25 * Math.sin(this.time * 8) : 0.9;
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = s * 0.07;
       roundRect(ctx, c * s + s * 0.06, r * s + s * 0.06, s * 0.88, s * 0.88, s * 0.18);
@@ -2642,7 +2682,8 @@ export class Renderer {
     box: number,
     withShadow = false,
   ): void {
-    const spin = special === 'propeller' ? this.time * 3 : special === 'light' ? this.time * 2 : 0;
+    const I = this.idleParams();
+    const spin = settings.reducedMotion ? 0 : special === 'propeller' ? this.time * I.propellerSpin : special === 'light' ? this.time * I.lightSpin : 0;
     // Spinning pieces can't carry a baked shadow (it would spin too).
     const sprite = this.sprites.piece(color, special, item, withShadow && spin === 0 && rot === 0);
     // Each sprite has its own box (plain tiles are tighter than specials).

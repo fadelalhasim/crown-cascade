@@ -245,6 +245,15 @@ small {
   min-width: 22px;
   text-align: center;
 }
+/* Almost done: the only HUD element allowed to call for attention at rest. */
+.goal.near canvas {
+  animation: soft-pulse 1.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .goal.near canvas {
+    animation: none;
+  }
+}
 .goal.done b {
   color: #7dff7a;
 }

@@ -686,6 +686,7 @@ const ui: GameUI = {
       if (done && !el.item.classList.contains('done')) goalComplete(el.item);
       el.count.textContent = done ? '✓' : String(remaining);
       el.item.classList.toggle('done', done);
+      el.item.classList.toggle('near', !done && !g.ended && remaining <= FEEL.goals.nearAt);
     });
     updateBoosters();
   },

@@ -133,10 +133,26 @@ export const FEEL = {
     fadeTime: 0.12,
   },
 
+  /**
+   * Idle motion (Phase C: calm). The board should look alive only on a close
+   * look: rare, small, slow details, never in sync, and only a small share
+   * of tiles moving at once. Specials breathe gently; nothing shines.
+   */
   idle: {
+    /** Seconds between idle details per tile (each tile is phase-shifted, ±25%). */
+    every: 9,
+    /** Length of one idle detail (s): longer = slower and calmer. */
+    time: 0.95,
+    /** Multiplier on each tile type's detail amplitude (1 = Phase B). */
+    amp: 0.55,
+    /** At most this share of the board's tiles in an idle detail at once. */
+    maxActive: 0.05,
     /** Breathing of special pieces: scale amplitude and speed (rad/s). */
-    breathe: 0.035,
-    breatheSpeed: 3.2,
+    breathe: 0.02,
+    breatheSpeed: 2.2,
+    /** Resting spin of the propeller and the light ball (rad/s). */
+    propellerSpin: 1.1,
+    lightSpin: 0.7,
   },
 
   hint: {
@@ -160,9 +176,6 @@ export const FEEL = {
     /** Pop sound: chord tone (scale steps above the cascade note) and timbre. */
     chordStep: [0, 2, 4, 1, 3, 5],
     timbre: ['soft', 'drip', 'pluck', 'bell', 'glass', 'chime'] as const,
-    /** Seconds between idle details per tile (each tile is phase-shifted). */
-    idleEvery: 5.5,
-    idleTime: 0.7,
   },
 
   match: {
@@ -330,6 +343,8 @@ export const FEEL = {
     /** Max flying icons per pass (more just count). */
     maxFlying: 14,
     arc: 0.35,
+    /** A goal with this many or fewer left breathes gently in the HUD (attention budget). */
+    nearAt: 3,
   },
 
   moves: {

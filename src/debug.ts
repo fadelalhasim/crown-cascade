@@ -311,6 +311,12 @@ export function initDebug(d: DebugDeps): void {
   };
   abButton('motion');
   abButton('audio');
+  const idleAb = button(ab, '', () => {
+    settings.idleMotion = settings.idleMotion === 'C' ? 'B' : 'C';
+    paintIdle();
+  });
+  const paintIdle = () => (idleAb.textContent = `idle motion: ${settings.idleMotion === 'C' ? 'Phase C (calm)' : 'Phase B'}`);
+  paintIdle();
 
   // ---------------------------------------------------------------- sound board
   const sounds = section('Sound board');

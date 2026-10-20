@@ -62,6 +62,8 @@ class Settings {
   /** A/B comparison switches. */
   motion: Phase = 'B';
   audio: Phase = 'B';
+  /** Debug A/B for idle motion only: 'C' = calm (Phase C), 'B' = Phase B's livelier idle. Not saved. */
+  idleMotion: 'B' | 'C' = 'C';
   /** Debug toggles to compare with and without each feel feature. */
   feature = { shake: true, hitStop: true, particles: true };
   /** Tier picked by auto-detection. */
