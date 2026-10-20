@@ -278,6 +278,21 @@ export class SoundsB {
     this.e.body(220, { vol: 0.06, delay: 0.26, cat: 'reward' });
   }
 
+  /** The map road drawing on to the next level: soft plucks climbing. */
+  pathDraw(): void {
+    if (!this.e.allow('pathDraw', 0.5)) return;
+    [0, 1, 2, 3, 4].forEach((k, i) => this.e.pluck(note(step(4 + k)), { vol: 0.035, d: 0.12, r: 0.06, bright: 1, delay: i * 0.12, verb: 0.3, cat: 'ui' }));
+  }
+
+  /** A level unlocks on the map: a latch click and a bright rising chime. */
+  levelUnlock(): void {
+    if (!this.e.allow('unlock', 0.5)) return;
+    this.e.noise({ vol: 0.05, freq: 3200, q: 1.5, a: 0.001, d: 0.02, r: 0.02, cat: 'reward' });
+    [0, 2, 4, 7].forEach((k, i) =>
+      this.e.fm(note(step(7 + k)), { ratio: 2, index: 1.3, index2: 0.2, vol: 0.05, a: 0.003, d: 0.16, s: 0.2, hold: 0.05, r: 0.3, delay: 0.04 + i * 0.06, verb: 0.5, lp: 6000, cat: 'reward' }),
+    );
+  }
+
   /** A tile turning into a special. */
   convert(): void {
     if (!this.e.allow('convert', 0.1)) return;

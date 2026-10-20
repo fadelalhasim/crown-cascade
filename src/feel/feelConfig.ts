@@ -155,6 +155,16 @@ export const FEEL = {
     lightSpin: 0.7,
   },
 
+  /** The level map (Phase C). */
+  map: {
+    /** The glide up the road to the current level when the map opens (s). */
+    scrollTime: 0.7,
+    /** After a win: when the first star lands, the gap between stars, and the road drawing on. */
+    landDelay: 0.75,
+    starGap: 0.32,
+    drawTime: 0.7,
+  },
+
   /** Out of moves: the "almost!" beat before the +moves offer (Phase C). */
   offer: {
     /** Seconds the remaining goals gather over the calm board before the offer opens. */

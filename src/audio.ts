@@ -150,6 +150,12 @@ export class Sfx {
   almost(): void {
     this.b.almost();
   }
+  pathDraw(): void {
+    this.b.pathDraw();
+  }
+  levelUnlock(): void {
+    this.b.levelUnlock();
+  }
   extraMoves(): void {
     this.b.extraMoves();
   }
@@ -271,6 +277,8 @@ export class Sfx {
       ['booster gift', () => this.gift()],
       ['out of moves (almost)', () => this.almost()],
       ['extra moves', () => this.extraMoves()],
+      ['map road draws', () => this.pathDraw()],
+      ['map level unlock', () => this.levelUnlock()],
       ['crate hit', () => this.crack()],
       ['crate break', () => this.crack(0, true)],
       ['chest open', () => this.chestOpen()],

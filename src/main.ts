@@ -17,6 +17,7 @@ import { Overlay } from './feel/overlay';
 import { frameStats, initDebug } from './debug';
 import { Rng } from './rng';
 import { TutorUI } from './tutorUI';
+import { roadPath, type Pt } from './mapRoad';
 import { COMBO_FROM_LEVEL, COMBO_SCRIPT, boosterLessons, findCombo, scriptsFor, tutorialSeed, type Script } from './tutorial';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -162,34 +163,166 @@ function browseArea(step: number): void {
   renderHome();
 }
 
-/** The level path: 3 stars under each level, the current one glowing. */
+/** A win waiting to be celebrated on the map: stars land, the road draws on, the next level unlocks. */
+let mapCelebration: { id: number; before: number; after: number; unlocked: boolean } | null = null;
+
+const nodeHtml = (id: number, open: boolean, stars: number) =>
+  `<span class="num">${open ? id : '🔒'}</span><span class="node-stars">${[1, 2, 3].map((i) => `<i class="${i <= stars ? 'on' : ''}">★</i>`).join('')}</span>`;
+
+/**
+ * The level map: nodes climbing a procedural road (level 1 at the bottom).
+ * The road is static SVG built once per render; only the short stretch to
+ * the next level flows gently, and the current node breathes.
+ */
 function renderMap(): void {
   renderTopbar();
   const path = $('map-path');
   path.innerHTML = '';
+  const party = mapCelebration;
+  mapCelebration = null;
+  // While celebrating, the map first shows how it was before the win.
+  const level = party?.unlocked ? party.id : save.level;
   const last = Math.max(20, save.level + 5);
-  // Level 1 at the bottom, like climbing a path.
+  const nodes: HTMLButtonElement[] = [];
   for (let id = last; id >= 1; id--) {
     const node = document.createElement('button');
-    const open = id <= save.level;
-    node.className = `map-node ${open ? 'open' : 'locked'} ${id === save.level ? 'current' : ''}`;
+    const open = id <= level;
+    node.className = `map-node ${open ? 'open' : 'locked'} ${id === level ? 'current' : ''}`;
     node.style.setProperty('--x', `${Math.sin(id * 0.9) * 32}%`);
-    const stars = save.levelStars[id] ?? 0;
-    node.innerHTML = `<span class="num">${open ? id : '🔒'}</span><span class="node-stars">${[1, 2, 3]
-      .map((i) => `<i class="${i <= stars ? 'on' : ''}">★</i>`)
-      .join('')}</span>`;
+    node.innerHTML = nodeHtml(id, open, party && id === party.id ? party.before : (save.levelStars[id] ?? 0));
     node.onclick = () => {
       sfx.click();
-      if (open) preLevel(id);
+      if (id <= save.level) preLevel(id);
     };
     path.append(node);
+    nodes[id] = node;
   }
-  requestAnimationFrame(() => {
-    const cur = path.querySelector('.current');
-    cur?.scrollIntoView({ block: 'center' });
-    // The current level's number springs in.
-    const num = cur?.querySelector<HTMLElement>('.num');
+  const road = buildRoad(path, nodes, last, level);
+  const focus = nodes[party ? party.id : level];
+  scrollToNode(focus, !settings.reducedMotion);
+  if (party) celebrateOnMap(party, nodes, road);
+  else {
+    const num = focus.querySelector<HTMLElement>('.num');
     if (num) springFrom(num, 0.4, 2);
+  }
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** Draws the road under the nodes: the full way, the part already travelled, and the next stretch. */
+function buildRoad(path: HTMLElement, nodes: HTMLButtonElement[], last: number, level: number) {
+  const base = path.getBoundingClientRect();
+  const pts: Pt[] = [];
+  for (let id = 1; id <= last; id++) {
+    const r = nodes[id].getBoundingClientRect();
+    pts.push([r.left - base.left + r.width / 2, r.top - base.top + r.height / 2]);
+  }
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.classList.add('map-road');
+  svg.setAttribute('width', String(path.scrollWidth));
+  svg.setAttribute('height', String(path.scrollHeight));
+  const line = (cls: string, d: string) => {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('class', cls);
+    p.setAttribute('d', d);
+    svg.append(p);
+    return p;
+  };
+  line('road-base', roadPath(pts));
+  const done = line('road-done', roadPath(pts, 0, level - 1));
+  const next = line('road-next', roadPath(pts, level - 1, level));
+  path.prepend(svg);
+  return {
+    svg,
+    pts,
+    /** Moves the travelled part and the flowing stretch on to [lv]. */
+    set(lv: number) {
+      done.setAttribute('d', roadPath(pts, 0, lv - 1));
+      next.setAttribute('d', roadPath(pts, lv - 1, lv));
+    },
+    line,
+  };
+}
+
+/** Scrolls the map so [node] is centered, gliding there (eased) unless [smooth] is false. */
+function scrollToNode(node: HTMLElement, smooth: boolean): void {
+  const box = $('map-scroll');
+  const to = () => {
+    const n = node.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    return Math.max(0, box.scrollTop + n.top - b.top - b.height / 2 + n.height / 2);
+  };
+  const target = to();
+  if (!smooth) {
+    box.scrollTop = target;
+    return;
+  }
+  // Start a little below and glide up the road to the level.
+  const from = Math.min(box.scrollHeight, target + box.clientHeight * 0.6);
+  box.scrollTop = from;
+  const t0 = performance.now();
+  const dur = FEEL.map.scrollTime * 1000;
+  const step = () => {
+    const p = Math.min(1, (performance.now() - t0) / dur);
+    box.scrollTop = from + (target - from) * (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+    if (p < 1 && node.isConnected) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+/** After a win: the new stars land on the node, the road draws on to the next level, which unlocks. */
+function celebrateOnMap(party: NonNullable<typeof mapCelebration>, nodes: HTMLButtonElement[], road: ReturnType<typeof buildRoad>): void {
+  const M = FEEL.map;
+  const node = nodes[party.id];
+  const next = nodes[party.id + 1];
+  const unlock = () => {
+    if (!next) return;
+    node.classList.remove('current');
+    next.className = 'map-node open current';
+    next.innerHTML = nodeHtml(party.id + 1, true, save.levelStars[party.id + 1] ?? 0);
+    road.set(party.id + 1);
+    sfx.levelUnlock();
+    settings.vibrate([20, 40, 30]);
+    springFrom(next, 0.4, 3);
+    const r = next.getBoundingClientRect();
+    overlay.burst(r.left + r.width / 2, r.top + r.height / 2, ['#7dff9a', '#ffe27a', '#ffffff'], 22, 220, 0.7, 200);
+  };
+  const stars = node.querySelectorAll<HTMLElement>('.node-stars i');
+  if (settings.reducedMotion) {
+    for (let i = party.before; i < party.after; i++) stars[i]?.classList.add('on');
+    if (party.unlocked) unlock();
+    return;
+  }
+  uiTimeline.clear();
+  let t = M.landDelay;
+  for (let i = party.before; i < party.after; i++) {
+    uiTimeline.at(t, () => {
+      const el = stars[i];
+      if (!el?.isConnected) return;
+      el.classList.add('on');
+      springFrom(el, 0.1, 6);
+      sfx.star(i);
+      settings.vibrate(15 + i * 8);
+      const r = el.getBoundingClientRect();
+      overlay.burst(r.left + r.width / 2, r.top + r.height / 2, ['#ffe27a', '#ffffff'], 10, 160, 0.5, 150);
+    });
+    t += M.starGap;
+  }
+  if (!party.unlocked || !next) return;
+  uiTimeline.at(t, () => {
+    if (!node.isConnected) return;
+    // The stretch to the next level draws itself on in gold.
+    const p = road.line('road-draw', roadPath(road.pts, party.id - 1, party.id));
+    const len = p.getTotalLength();
+    p.style.strokeDasharray = String(len);
+    p.style.strokeDashoffset = String(len);
+    void p.getBoundingClientRect();
+    p.style.transition = `stroke-dashoffset ${M.drawTime}s ease-in-out`;
+    p.style.strokeDashoffset = '0';
+    sfx.pathDraw();
+  });
+  uiTimeline.at(t + M.drawTime, () => {
+    if (node.isConnected) unlock();
   });
 }
 
@@ -678,7 +811,8 @@ const ui: GameUI = {
     const id = g.def.id;
     const best = save.levelStars[id] ?? 0;
     save.levelStars[id] = Math.max(best, stars);
-    if (id === save.level) save.level++;
+    const unlocked = id === save.level;
+    if (unlocked) save.level++;
     const coins = coinsForStars(stars);
     save.coins += coins;
     save.activeLevel = null;
@@ -690,7 +824,18 @@ const ui: GameUI = {
         `<div class="rewards">${gained ? `<span>⭐ ${gained}+</span>` : ''}<span class="coin-reward">🪙 ${coins}+</span></div>` +
         `<div class="coin-total">🪙 <b>${save.coins - coins}</b></div>` +
         `<p class="sub small">النجوم حسب الحركات المتبقية عند إنهاء الأهداف</p>`,
-      [{ label: 'متابعة', cls: 'green big', onClick: () => (closeModal(), show('home')) }],
+      [
+        {
+          label: 'متابعة',
+          cls: 'green big',
+          onClick: () => {
+            // Back to the map, where the win lands: stars, road, next level.
+            mapCelebration = { id, before: best, after: Math.max(best, stars), unlocked };
+            onModalClose = () => show('map');
+            closeModal();
+          },
+        },
+      ],
     );
     panel.classList.add('win');
     winSequence(panel, stars, g.score, coins);
@@ -1110,6 +1255,12 @@ if (import.meta.env.DEV) {
     sfx,
     ui,
     tutor,
+    uiTimeline,
+    /** Previews the map win celebration for level [id] (renders only; the save is untouched). */
+    celebrate(id: number) {
+      mapCelebration = { id, before: 0, after: 3, unlocked: true };
+      show('map');
+    },
     settings,
     save,
   };

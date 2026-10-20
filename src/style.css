@@ -484,7 +484,57 @@ small {
   align-items: center;
   padding: 30px 0 40px;
 }
+/* The road: static SVG under the nodes; only the next stretch flows. */
+.map-path {
+  position: relative;
+}
+.map-road {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.map-road path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.road-base {
+  stroke: rgba(255, 255, 255, 0.3);
+  stroke-width: 18;
+}
+.road-done {
+  stroke: #ffd23f;
+  stroke-width: 7;
+  stroke-dasharray: 0 16;
+}
+.road-next {
+  stroke: rgba(255, 255, 255, 0.9);
+  stroke-width: 6;
+  stroke-dasharray: 0 14;
+  animation: road-flow 1.8s linear infinite;
+}
+.road-draw {
+  stroke: #ffd23f;
+  stroke-width: 7;
+}
+@keyframes road-flow {
+  to {
+    stroke-dashoffset: -14;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .road-next {
+    animation: none;
+  }
+}
+html.reduce-motion .road-next,
+html.reduce-motion .map-node.current {
+  animation: none;
+}
 .map-node {
+  z-index: 1;
   position: relative;
   transform: translateX(var(--x));
   width: 64px;
