@@ -282,7 +282,7 @@ function celebrateOnMap(party: NonNullable<typeof mapCelebration>, nodes: HTMLBu
     next.innerHTML = nodeHtml(party.id + 1, true, save.levelStars[party.id + 1] ?? 0);
     road.set(party.id + 1);
     sfx.levelUnlock();
-    settings.vibrate([20, 40, 30]);
+    settings.vibrate(FEEL.haptics.unlock);
     springFrom(next, 0.4, 3);
     const r = next.getBoundingClientRect();
     overlay.burst(r.left + r.width / 2, r.top + r.height / 2, ['#7dff9a', '#ffe27a', '#ffffff'], 22, 220, 0.7, 200);
@@ -302,7 +302,7 @@ function celebrateOnMap(party: NonNullable<typeof mapCelebration>, nodes: HTMLBu
       el.classList.add('on');
       springFrom(el, 0.1, 6);
       sfx.star(i);
-      settings.vibrate(15 + i * 8);
+      settings.vibrate(FEEL.haptics.star + i * 8);
       const r = el.getBoundingClientRect();
       overlay.burst(r.left + r.width / 2, r.top + r.height / 2, ['#ffe27a', '#ffffff'], 10, 160, 0.5, 150);
     });
@@ -867,7 +867,7 @@ function outOfMoves(g: Game): void {
   });
   box.classList.remove('hidden');
   sfx.almost();
-  settings.vibrate([18, 60, 18]);
+  settings.vibrate(FEEL.haptics.almost);
   setTimeout(() => {
     if (game === g && g.ended) offerMoves(g);
   }, (settings.reducedMotion ? 0.4 : FEEL.offer.almostTime) * 1000);
@@ -915,7 +915,7 @@ function continueLevel(g: Game, n: number): void {
   if (game !== g) return;
   g.addMoves(n);
   sfx.extraMoves();
-  settings.vibrate(30);
+  settings.vibrate(FEEL.haptics.extraMoves);
   const moves = $('moves');
   springBounce(moves.parentElement as HTMLElement, 8);
   const r = moves.getBoundingClientRect();
@@ -1028,6 +1028,7 @@ function onBooster(kind: BoosterKind, btn: HTMLButtonElement): void {
   }
   g.toggleMode(kind as TargetBooster);
   sfx.aim(!!g.mode);
+  if (g.mode) settings.vibrate(FEEL.haptics.aim);
   // The caption says what to tap; its button (or the booster again) cancels.
   if (g.mode) {
     tutor.say(AIM_CAPTION[kind], 'إلغاء', 0, () => {

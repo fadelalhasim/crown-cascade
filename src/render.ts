@@ -1970,6 +1970,7 @@ export class Renderer {
       case 'hammer': {
         const swing = reduced ? 0 : T.hammerSwing;
         this.sfx?.tool('hammer', pan, swing);
+        this.tweens.delayCall(swing, () => settings.vibrate(FEEL.haptics.hammer));
         if (reduced) break;
         const sprite = this.sprites.tool('hammer');
         const total = swing + T.hammerLinger;
@@ -1997,6 +1998,7 @@ export class Renderer {
       case 'cannon': {
         const draw = reduced ? 0 : kind === 'arrow' ? T.arrowDraw : T.cannonFire;
         this.sfx?.tool(kind, pan);
+        settings.vibrate(FEEL.haptics[kind]);
         if (reduced) break;
         const sprite = this.sprites.tool(kind);
         this.addFx(0, draw, (ctx, p) => {
@@ -2016,6 +2018,7 @@ export class Renderer {
       }
       case 'shuffle': {
         this.sfx?.tool('shuffle');
+        settings.vibrate(FEEL.haptics.shuffle);
         if (reduced) break;
         for (const v of this.tiles.values()) this.tweens.to(v, 'scale', 1.12, T.shuffleLift, { ease: ease.quadOut });
         const b = this.board!;

@@ -171,6 +171,8 @@ export class TutorUI {
     if (!g || !s) return;
     if (this.stepIndex >= s.steps.length) {
       this.onSeen(s.id);
+      this.sfx.lessonDone();
+      settings.vibrate(FEEL.haptics.lesson);
       this.script = null;
       this.step = null;
       return this.nextScript();

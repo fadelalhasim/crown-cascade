@@ -37,6 +37,15 @@ const RULES = {
   coin: { cooldown: 0.03, max: 4 },
   zip: { cooldown: 0.025, max: 4 },
   click: { cooldown: 0.03, max: 2 },
+  // Phase C
+  tool: { cooldown: 0.08, max: 1 },
+  aim: { cooldown: 0.08, max: 1 },
+  gift: { cooldown: 0.3, max: 1 },
+  almost: { cooldown: 0.5, max: 1 },
+  extraMoves: { cooldown: 0.3, max: 1 },
+  pathDraw: { cooldown: 0.3, max: 1 },
+  unlock: { cooldown: 0.3, max: 1 },
+  lessonDone: { cooldown: 0.3, max: 1 },
 };
 
 export class Sfx {
@@ -152,6 +161,9 @@ export class Sfx {
   }
   pathDraw(): void {
     this.b.pathDraw();
+  }
+  lessonDone(): void {
+    this.b.lessonDone();
   }
   levelUnlock(): void {
     this.b.levelUnlock();
@@ -279,6 +291,7 @@ export class Sfx {
       ['extra moves', () => this.extraMoves()],
       ['map road draws', () => this.pathDraw()],
       ['map level unlock', () => this.levelUnlock()],
+      ['tutorial done', () => this.lessonDone()],
       ['crate hit', () => this.crack()],
       ['crate break', () => this.crack(0, true)],
       ['chest open', () => this.chestOpen()],

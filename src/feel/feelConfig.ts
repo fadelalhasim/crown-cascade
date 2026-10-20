@@ -155,6 +155,28 @@ export const FEEL = {
     lightSpin: 0.7,
   },
 
+  /**
+   * Vibration patterns (ms, or on/off lists) for the Phase C interface. All of
+   * them go through settings.vibrate, so the vibration setting turns them off.
+   */
+  haptics: {
+    /** In-level boosters, on impact. */
+    hammer: 28 as number | number[],
+    arrow: 16 as number | number[],
+    cannon: [30, 30, 14] as number | number[],
+    shuffle: [10, 40, 10, 40, 10] as number | number[],
+    /** Aiming starts. */
+    aim: 8 as number | number[],
+    /** Out of moves: the "almost!" beat, then extra moves bought. */
+    almost: [18, 60, 18] as number | number[],
+    extraMoves: 30 as number | number[],
+    /** A tutorial finished (not skipped). */
+    lesson: [12, 40, 22] as number | number[],
+    /** A level unlocks on the map; a star lands on a node. */
+    unlock: [20, 40, 30] as number | number[],
+    star: 15,
+  },
+
   /** The level map (Phase C). */
   map: {
     /** The glide up the road to the current level when the map opens (s). */

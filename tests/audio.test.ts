@@ -32,3 +32,15 @@ describe('audio voice limiting', () => {
     expect(v.request('a', 0.1, 0.2)).toBe(false);
   });
 });
+
+describe('Phase C sounds', () => {
+  it('every new sound is on the debug sound board and is safe before audio starts', async () => {
+    const { Sfx } = await import('../src/audio');
+    const sfx = new Sfx();
+    const names = sfx.catalog().map(([n]) => n);
+    for (const n of ['booster hammer', 'booster arrow', 'booster cannon', 'booster shuffle', 'aim on', 'aim off', 'booster gift', 'out of moves (almost)', 'extra moves', 'map road draws', 'map level unlock', 'tutorial done']) {
+      expect(names).toContain(n);
+    }
+    for (const [, play] of sfx.catalog()) expect(() => play()).not.toThrow();
+  });
+});

@@ -278,6 +278,14 @@ export class SoundsB {
     this.e.body(220, { vol: 0.06, delay: 0.26, cat: 'reward' });
   }
 
+  /** A tutorial completed: a short, warm two-note "well done" (no words). */
+  lessonDone(): void {
+    if (!this.e.allow('lessonDone', 0.6)) return;
+    [4, 7].forEach((k, i) =>
+      this.e.fm(note(step(k + 2)), { ratio: 2, index: 1, index2: 0.15, vol: 0.045, a: 0.004, d: 0.14, s: 0.2, hold: 0.04, r: 0.25, delay: i * 0.09, verb: 0.45, lp: 5500, cat: 'ui' }),
+    );
+  }
+
   /** The map road drawing on to the next level: soft plucks climbing. */
   pathDraw(): void {
     if (!this.e.allow('pathDraw', 0.5)) return;
