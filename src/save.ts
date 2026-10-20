@@ -1,4 +1,6 @@
 import { BOOSTERS, ECONOMY, type BoosterKind } from './economy';
+import { getLevel } from './levels';
+import { seenBefore } from './tutorial';
 
 export { BOOSTERS, type BoosterKind } from './economy';
 
@@ -17,8 +19,10 @@ export interface SaveData {
   boosters: Record<BoosterKind, number>;
   /** Boosters whose first-time explanation was shown. */
   seenTips: BoosterKind[];
-  /** Obstacles (layout chars) whose first-time explanation was shown. */
+  /** Obstacles (layout chars) whose first-time explanation was shown (v2; superseded by [tutorials]). */
   seenObstacles: string[];
+  /** Tutorials already seen or skipped: 'level:N', 'obs:<char>', 'combo', 'booster:<kind>' (v3). */
+  tutorials: string[];
   muted: boolean;
   /** Lives as of [refillStartMs]; refills are added on read (see lives.ts). */
   lives: number;
@@ -30,7 +34,7 @@ export interface SaveData {
   activeLevel: number | null;
 }
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 const KEY = 'crown-cascade-save-v1';
 
 export function defaults(): SaveData {
@@ -44,6 +48,7 @@ export function defaults(): SaveData {
     boosters: Object.fromEntries(BOOSTERS.map((b) => [b, ECONOMY.boosters[b].starting])) as Record<BoosterKind, number>,
     seenTips: [],
     seenObstacles: [],
+    tutorials: [],
     muted: false,
     lives: ECONOMY.maxLives,
     refillStartMs: null,
@@ -68,6 +73,16 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
     const levelStars: Record<number, number> = {};
     for (let id = 1; id < level; id++) levelStars[id] = 1;
     return { ...old, levelStars, starsSpent: Math.max(0, level - 1 - spendable) };
+  },
+  // v3 adds tutorials. A player already past a lesson never sees it again:
+  // every level script and obstacle intro below their level counts as seen,
+  // and so do the obstacle and booster explanations v2 already showed.
+  2: (old) => {
+    const level = Number.isInteger(old.level) && (old.level as number) >= 1 ? (old.level as number) : 1;
+    const ids = new Set(seenBefore(level, (id) => getLevel(id).layout));
+    if (Array.isArray(old.seenObstacles)) for (const ch of old.seenObstacles) if (typeof ch === 'string') ids.add(`obs:${ch}`);
+    if (Array.isArray(old.seenTips)) for (const b of old.seenTips) if (typeof b === 'string') ids.add(`booster:${b}`);
+    return { ...old, tutorials: [...ids] };
   },
 };
 
@@ -117,6 +132,7 @@ export function decode(raw: string | null): SaveData {
       ? json.seenTips.filter((b): b is BoosterKind => (BOOSTERS as readonly unknown[]).includes(b))
       : [],
     seenObstacles: Array.isArray(json.seenObstacles) ? json.seenObstacles.filter((t): t is string => typeof t === 'string') : [],
+    tutorials: Array.isArray(json.tutorials) ? [...new Set(json.tutorials.filter((t): t is string => typeof t === 'string'))] : [],
     muted: json.muted === true,
     lives: Math.min(int(json.lives, d.lives), ECONOMY.maxLives),
     refillStartMs: time(json.refillStartMs),

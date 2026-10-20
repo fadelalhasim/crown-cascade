@@ -155,6 +155,14 @@ export const FEEL = {
     lightSpin: 0.7,
   },
 
+  /** Tutorials (spotlight, hand, caption outside the board). */
+  tutor: {
+    /** The spotlight fades in this long after the caption appears (s). */
+    fadeDelay: 0.15,
+    /** Seconds after a level starts (the board drops in) before its first tutorial. */
+    startDelay: 0.7,
+  },
+
   /** The hint: no glow, no sparkle, no text; just a calm nudge that repeats. */
   hint: {
     /** Seconds without input before a hint shows. */

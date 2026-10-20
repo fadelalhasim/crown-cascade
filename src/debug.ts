@@ -18,6 +18,8 @@ export interface DebugDeps {
   /** Starts a level from a definition (no lives, no save). */
   startSandbox(def: LevelDef, rng: Rng): Game;
   game(): Game | null;
+  /** Starts a real level with every tutorial it has, as if never seen. */
+  playLevel(id: number): void;
 }
 
 /** 8×9 board with every obstacle on row 6 and a golden egg above an exit. */
@@ -195,6 +197,24 @@ export function initDebug(d: DebugDeps): void {
     const g = d.game() ?? setup([]);
     g.debugAct({ kind: 'hit', r: 3, c: 3 });
   });
+
+  const tut = section('Tutorials (replay a level lesson)');
+  for (const [id, label] of [
+    [1, 'L1 swap + goals'],
+    [2, 'L2 rocket'],
+    [3, 'L3 crates'],
+    [4, 'L4 grass'],
+    [5, 'L5 bomb'],
+    [6, 'L6 ice'],
+    [7, 'L7 propeller'],
+    [8, 'L8 light'],
+    [9, 'L9 eggs'],
+    [21, 'L21 double ice'],
+    [23, 'L23 carpet'],
+    [26, 'L26 chest'],
+  ] as [number, string][]) {
+    button(tut, label, () => d.playLevel(id));
+  }
 
   // ---------------------------------------------------------------- time scale
   const ts = section('Time scale');

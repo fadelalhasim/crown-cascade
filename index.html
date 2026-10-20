@@ -56,7 +56,7 @@
             <b id="moves">0</b>
           </div>
         </header>
-        <div class="score-row"><span>النقاط</span><b id="score">0</b></div>
+        <div class="score-row"><span>النقاط</span><b id="score">0</b><div id="tutor-caption" class="tutor-caption hidden" role="status"><span></span><button type="button">تخطي</button></div></div>
         <div id="board-wrap">
           <div class="board-stack"><div class="board-rays" aria-hidden="true"></div><div class="board-glow" aria-hidden="true"></div><canvas id="floor" aria-hidden="true"></canvas><canvas id="board"></canvas><div class="board-vignette" aria-hidden="true"></div></div>
           <div id="banner" class="banner"></div>
@@ -65,6 +65,7 @@
         <footer id="boosters" class="boosters"></footer>
       </section>
 
+      <div id="tutor" class="tutor hidden" aria-hidden="true"></div>
       <div id="modal" class="modal hidden"><div id="panel" class="panel"></div></div>
       <canvas id="fx-overlay" aria-hidden="true"></canvas>
     </div>

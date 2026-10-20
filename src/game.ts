@@ -20,6 +20,12 @@ export interface GameUI {
   /** Goal items counted by a pass or collect: [before] are the counts shown until now. */
   goalFx?(g: Game, e: Extract<MoveEvent, { type: 'pass' | 'collect' }>, before: number[]): void;
   lose(g: Game): void;
+  /** A move's playback is starting (tutorials hide their overlay). */
+  moveStart?(g: Game): void;
+  /** A move (and its win/lose checks) finished playing. */
+  turnEnd?(g: Game): void;
+  /** Input refused by a tutorial lock. */
+  blocked?(g: Game): void;
 }
 
 /** In-level boosters that wait for the player to tap a cell. */
@@ -66,6 +72,12 @@ export class Game {
   inBonus = false;
   /** Debug sandbox: no win, lose or dead-board checks. */
   sandbox = false;
+  /**
+   * Tutorial input lock: only this swap (either direction) is allowed, or
+   * only a tap on [a] when a equals b. [lockAll] refuses every board input.
+   */
+  lock: { a: Pos; b: Pos } | null = null;
+  lockAll = false;
   private selected: Pos | null = null;
   private idle = 0;
 
@@ -90,7 +102,22 @@ export class Game {
       return;
     }
     this.idle += dt;
-    if (this.idle > FEEL.hint.after && !this.view.hint) this.view.hint = chooseHint(this.board);
+    // A tutorial shows its own hand instead of the hint.
+    if (this.idle > FEEL.hint.after && !this.view.hint && !this.locked) this.view.hint = chooseHint(this.board);
+  }
+
+  /** A tutorial is holding the input. */
+  get locked(): boolean {
+    return this.lockAll || this.lock !== null;
+  }
+
+  private lockCell(p: Pos): boolean {
+    const L = this.lock;
+    return !this.lockAll && (!L || samePos(L.a, p) || samePos(L.b, p));
+  }
+
+  private refuse(): void {
+    this.ui.blocked?.(this);
   }
 
   onTap(p: Pos): void {
@@ -100,11 +127,14 @@ export class Game {
     }
     if (this.busy || this.ended) return;
     this.poke();
+    if (!this.lockCell(p)) return this.refuse();
     if (this.mode) {
       void this.useTargetBooster(p);
       return;
     }
-    const act = this.board.tapAct(p);
+    // Under a swap lock, tapping a special only selects it (the lesson is the swap).
+    const swapLock = !!this.lock && !samePos(this.lock.a, this.lock.b);
+    const act = swapLock ? null : this.board.tapAct(p);
     if (act) {
       this.select(null);
       this.spendMove();
@@ -124,7 +154,7 @@ export class Game {
   onPress(p: Pos): void {
     // Any touch cancels the hint at once (and restarts its timer).
     this.poke();
-    if (this.busy || this.ended || this.inBonus) return;
+    if (this.busy || this.ended || this.inBonus || !this.lockCell(p)) return;
     if (this.view.press(p)) this.sfx.touch();
   }
 
@@ -142,6 +172,7 @@ export class Game {
   onSwipe(from: Pos, to: Pos): void {
     if (this.busy || this.ended || this.mode) return;
     this.poke();
+    if (this.locked && !this.lockedSwap(from, to)) return this.refuse();
     this.select(null);
     this.trySwap(from, to);
   }
@@ -193,7 +224,15 @@ export class Game {
     this.ui.hud(this);
   }
 
+  /** Is this swap the one a tutorial asks for? */
+  private lockedSwap(a: Pos, b: Pos): boolean {
+    const L = this.lock;
+    if (this.lockAll || !L || samePos(L.a, L.b)) return false;
+    return (samePos(L.a, a) && samePos(L.b, b)) || (samePos(L.a, b) && samePos(L.b, a));
+  }
+
   private trySwap(a: Pos, b: Pos): void {
+    if (this.locked && !this.lockedSwap(a, b)) return this.refuse();
     const res = resolveSwap(this.board, a, b);
     if (!res) return;
     if (res.valid) this.spendMove();
@@ -238,6 +277,7 @@ export class Game {
   private async run(events: MoveEvent[], turn: boolean): Promise<void> {
     this.score += this.gainOf(events);
     this.busy = true;
+    if (turn) this.ui.moveStart?.(this);
     try {
       await this.view.play(events, this.hooks());
       if (turn) await this.afterTurn();
@@ -246,6 +286,7 @@ export class Game {
       this.shownScore = this.score;
       if (!this.disposed) this.ui.hud(this);
     }
+    if (turn && !this.disposed) this.ui.turnEnd?.(this);
   }
 
   private gainOf(events: MoveEvent[]): number {

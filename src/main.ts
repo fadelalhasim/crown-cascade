@@ -6,7 +6,7 @@ import { ECONOMY, IN_LEVEL, PRE_LEVEL, coinsForStars, type BoosterKind } from '.
 import { Game, type GameUI, type TargetBooster } from './game';
 import { getLevel } from './levels';
 import { fillLives, formatCountdown, lives, loseLife, nextLifeIn } from './lives';
-import { Renderer, drawBox, drawCarpet, drawChest, drawGrass, drawIce, drawTile } from './render';
+import { Renderer, drawBox, drawCarpet, drawGrass, drawTile } from './render';
 import { load, starsAvailable, store } from './save';
 import { settings } from './feel/settings';
 import { applyPreset } from './feel/tuning';
@@ -15,7 +15,9 @@ import { Timeline } from './feel/timeline';
 import { FEEL } from './feel/feelConfig';
 import { Overlay } from './feel/overlay';
 import { frameStats, initDebug } from './debug';
-import type { Rng } from './rng';
+import { Rng } from './rng';
+import { TutorUI } from './tutorUI';
+import { COMBO_FROM_LEVEL, COMBO_SCRIPT, findCombo, scriptsFor, tutorialSeed } from './tutorial';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -38,6 +40,18 @@ for (const [k, v] of Object.entries({ '--press-scale': FEEL.ui.pressScale, '--po
 }
 renderer.sfx = sfx;
 let game: Game | null = null;
+
+/** Tutorials: a script counts as seen once completed or skipped. */
+const tutor = new TutorUI(renderer, sfx, (id) => {
+  if (save.tutorials.includes(id)) return;
+  save.tutorials.push(id);
+  store(save);
+});
+
+/** Reduced motion (OS or the in-game toggle) also switches off CSS motion. */
+const syncMotionClass = () => document.documentElement.classList.toggle('reduce-motion', settings.reducedMotion);
+syncMotionClass();
+settings.onChange(syncMotionClass);
 
 const now = () => Date.now();
 
@@ -81,6 +95,7 @@ function show(screen: Screen): void {
   if (screen !== 'play') {
     if (game) game.disposed = true;
     game = null;
+    tutor.stop();
   }
   if (screen === 'home') renderHome();
   if (screen === 'map') renderMap();
@@ -315,6 +330,7 @@ function openSettings(): void {
       row('الاهتزاز', settings.vibration ? 'مفعّل' : 'متوقف', 'vibration') +
       row('رموز الألوان (لعمى الألوان)', settings.colorblind ? 'مفعّل' : 'متوقف', 'colorblind') +
       row('الصوت', save.muted ? 'مكتوم' : 'مفعّل', 'sound') +
+      row('الدروس التعليمية', save.tutorials.length ? 'أعِد عرضها' : 'جاهزة', 'tutorials') +
       volume('الموسيقى', 'music') +
       volume('المؤثرات الصوتية', 'sfx') +
       '</ul>',
@@ -346,6 +362,12 @@ function openSettings(): void {
           break;
         case 'colorblind':
           settings.colorblind = !settings.colorblind;
+          break;
+        case 'tutorials':
+          // Every lesson shows again the next time its level or obstacle comes up.
+          save.tutorials = [];
+          save.seenTips = [];
+          store(save);
           break;
         case 'sound':
           save.muted = sfx.muted = !save.muted;
@@ -389,78 +411,12 @@ function noLives(then?: () => void): void {
 
 // ------------------------------------------------------------------ level flow
 
-/** Each obstacle, by layout char, explained the first time a level has it. */
-const OBSTACLE_INFO: { ch: string; name: string; text: string; draw: (ctx: CanvasRenderingContext2D, s: number) => void }[] = [
-  {
-    ch: 'i',
-    name: 'الجليد',
-    text: 'القطعة المجمّدة ما بتتحرك. طابق معها أو فجّر جنبها لتكسر الجليد.',
-    draw: (ctx, s) => (drawTile(ctx, 1, 'none', s / 2, s / 2, s, 0), drawIce(ctx, 0, 0, s)),
-  },
-  {
-    ch: 'I',
-    name: 'جليد مضاعف',
-    text: 'طبقتين جليد: بدها ضربتين قبل ما تتحرر القطعة.',
-    draw: (ctx, s) => (drawTile(ctx, 4, 'none', s / 2, s / 2, s, 0), drawIce(ctx, 0, 0, s, 2)),
-  },
-  {
-    ch: '*',
-    name: 'البيض الذهبي',
-    text: 'نزّل البيض لآخر اللوحة عند الأسهم الصفرا لتجمعه.',
-    draw: (ctx, s) => drawTile(ctx, 0, 'none', s / 2, s / 2, s, 0, true),
-  },
-  {
-    ch: 'c',
-    name: 'السجّاد الملكي',
-    text: 'أي مطابقة بتلمس السجّاد بتفرشه تحت كل قطعها. التفجير من فوق السجّاد بيفرشه كمان. غطّي العدد المطلوب!',
-    draw: (ctx, s) => (drawCarpet(ctx, 0, 0, s), drawTile(ctx, 3, 'none', s / 2, s / 2, s * 0.9, 0)),
-  },
-  {
-    ch: 't',
-    name: 'صندوق الكنز',
-    text: 'بدّه 3 ضربات من جنبه. لما ينفتح بتاخد عملات!',
-    draw: (ctx, s) => drawChest(ctx, 0, 0, s, 3),
-  },
-];
-
-/** Shows the explanation of each obstacle the level has that the player hasn't seen, then [then]. */
-function obstacleTips(def: LevelDef, then: () => void): void {
-  const chars = def.layout.join('');
-  const info = OBSTACLE_INFO.find((o) => chars.includes(o.ch) && !save.seenObstacles.includes(o.ch));
-  if (!info) return then();
-  const panel = openModal(`<div class="tip-icon"></div><h2>عائق جديد: ${info.name}</h2><p class="sub">${info.text}</p>`, [
-    {
-      label: 'فهمت!',
-      cls: 'green',
-      onClick: () => {
-        save.seenObstacles.push(info.ch);
-        store(save);
-        onModalClose = () => obstacleTips(def, then);
-        closeModal();
-      },
-    },
-  ]);
-  const size = 72;
-  const c = document.createElement('canvas');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  c.width = c.height = Math.round(size * dpr);
-  c.style.width = c.style.height = `${size}px`;
-  const ctx = c.getContext('2d')!;
-  ctx.scale(dpr, dpr);
-  info.draw(ctx, size);
-  panel.querySelector('.tip-icon')!.append(c);
-}
-
 function preLevel(id: number): void {
   if (lives(save, now()) <= 0) {
     noLives(() => preLevel(id));
     return;
   }
   const def = getLevel(id);
-  if (OBSTACLE_INFO.some((o) => def.layout.join('').includes(o.ch) && !save.seenObstacles.includes(o.ch))) {
-    obstacleTips(def, () => preLevel(id));
-    return;
-  }
   const picked = new Set<BoosterKind>();
   const panel = openModal(
     `<h2>المستوى ${def.id}</h2><p class="sub">اجمع الأهداف قبل نفاد الحركات</p><div class="goal-preview"></div>` +
@@ -487,7 +443,7 @@ function preLevel(id: number): void {
   }
 }
 
-function startLevel(def: LevelDef, boosters: BoosterKind[]): void {
+function startLevel(def: LevelDef, boosters: BoosterKind[], seen: readonly string[] = save.tutorials): void {
   for (const b of boosters) save.boosters[b] = Math.max(0, save.boosters[b] - 1);
   save.activeLevel = def.id;
   store(save);
@@ -497,7 +453,19 @@ function startLevel(def: LevelDef, boosters: BoosterKind[]): void {
   rolledScore = 0;
   $('score').textContent = '0';
   lastMoves = -1;
-  game = new Game(def, renderer, sfx, ui, boosters.map((b) => PRE_SPECIAL[b]!()));
+  const specials = boosters.map((b) => PRE_SPECIAL[b]!());
+  // Tutorials this level teaches; if one needs a particular first move, a
+  // deterministic seed search finds a board that offers it (level data unchanged).
+  const scripts = scriptsFor(def, seen);
+  const seed = tutorialSeed(def, scripts, specials);
+  const g = (game = new Game(def, renderer, sfx, ui, specials, seed !== null ? new Rng(seed) : undefined));
+  if (scripts.length) {
+    g.lockAll = true; // until the board has dropped in and the first step shows
+    setTimeout(() => {
+      if (game === g && !g.ended) tutor.run(g, scripts);
+      else g.lockAll = false;
+    }, FEEL.tutor.startDelay * 1000);
+  }
   const wrap = $('goals');
   wrap.innerHTML = '';
   goalEls = game.board.goals.map((g) => {
@@ -718,8 +686,23 @@ const ui: GameUI = {
     store(save);
     renderTopbar();
   },
+  moveStart() {
+    tutor.moveStart();
+  },
+  turnEnd(g) {
+    if (g !== game) return;
+    tutor.turnEnd(g);
+    // The combo lesson waits for the first time two specials sit side by side.
+    if (!tutor.active && !g.ended && g.def.id >= COMBO_FROM_LEVEL && !save.tutorials.includes(COMBO_SCRIPT.id) && findCombo(g.board)) {
+      tutor.run(g, [COMBO_SCRIPT]);
+    }
+  },
+  blocked() {
+    tutor.blocked();
+  },
   win(g, stars) {
     if (g !== game) return;
+    tutor.stop();
     const id = g.def.id;
     const best = save.levelStars[id] ?? 0;
     save.levelStars[id] = Math.max(best, stars);
@@ -742,6 +725,7 @@ const ui: GameUI = {
   },
   lose(g) {
     if (g !== game) return;
+    tutor.stop();
     const afford = save.coins >= ECONOMY.extraMovesPrice;
     const panel = openModal(
       `<div class="big-emoji calm">⏳</div><h2>نفدت الحركات</h2><p class="sub">كنت قريب! بقي عليك:</p><div class="goal-preview"></div>` +
@@ -837,7 +821,7 @@ function updateBoosters(): void {
 
 function onBooster(kind: BoosterKind, btn: HTMLButtonElement): void {
   const g = game;
-  if (!g || g.busy || g.ended) return;
+  if (!g || g.busy || g.ended || g.locked) return;
   sfx.click();
   if (!unlocked(kind)) return flashLocked(btn, kind);
   if (save.boosters[kind] <= 0) return buyBooster(kind, updateBoosters);
@@ -1010,6 +994,7 @@ function loop(time: number): void {
   const uiDt = game ? renderer.clock.dt : Math.min(real, 0.05);
   uiTimeline.update(uiDt);
   overlay.update(uiDt);
+  tutor.update(Math.min(real, 0.05));
   if (bouncing.size) stepBounces(Math.min(real, 0.05));
   requestAnimationFrame(loop);
 }
@@ -1032,6 +1017,13 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
     renderer,
     sfx,
     game: () => game,
+    playLevel(id: number) {
+      // Starts a level with all its tutorials, as if never seen (no life, booster or save change).
+      if (game) game.disposed = true;
+      startLevel(getLevel(id), [], []);
+      save.activeLevel = null;
+      store(save);
+    },
     startSandbox(def: LevelDef, rng: Rng) {
       if (game) game.disposed = true;
       show('play');
@@ -1058,6 +1050,7 @@ if (import.meta.env.DEV) {
     overlay,
     sfx,
     ui,
+    tutor,
     settings,
     save,
   };
