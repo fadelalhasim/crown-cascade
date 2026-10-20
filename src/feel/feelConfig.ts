@@ -155,13 +155,20 @@ export const FEEL = {
     lightSpin: 0.7,
   },
 
+  /** The hint: no glow, no sparkle, no text; just a calm nudge that repeats. */
   hint: {
     /** Seconds without input before a hint shows. */
     after: 5,
-    pulse: 0.07,
-    pulseSpeed: 7,
+    /** One nudge (toward each other and back, twice) lasts this long (s)... */
+    nudgeTime: 0.75,
+    /** ...and repeats every this many seconds. */
+    every: 2.6,
     /** How far hinted tiles nudge toward each other (cells). */
-    nudge: 0.09,
+    nudge: 0.11,
+    /** A special to tap hops up this far instead (cells). */
+    hop: 0.09,
+    /** Reduced motion: a soft still outline instead of motion. */
+    outlineAlpha: 0.55,
   },
 
   /**

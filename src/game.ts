@@ -4,6 +4,7 @@ import type { PlayHooks, Renderer } from './render';
 import type { Sfx } from './audio';
 import type { BoosterKind } from './economy';
 import { FEEL } from './feel/feelConfig';
+import { chooseHint } from './hint';
 import { settings } from './feel/settings';
 import { resolveBonus, resolveCascade, resolveShuffle, resolveSwap, type MoveEvent } from './turn';
 
@@ -89,7 +90,7 @@ export class Game {
       return;
     }
     this.idle += dt;
-    if (this.idle > FEEL.hint.after && !this.view.hint) this.view.hint = this.board.findHint();
+    if (this.idle > FEEL.hint.after && !this.view.hint) this.view.hint = chooseHint(this.board);
   }
 
   onTap(p: Pos): void {
@@ -121,12 +122,15 @@ export class Game {
 
   /** Finger down: the tile reacts right away (presentation only). */
   onPress(p: Pos): void {
+    // Any touch cancels the hint at once (and restarts its timer).
+    this.poke();
     if (this.busy || this.ended || this.inBonus) return;
     if (this.view.press(p)) this.sfx.touch();
   }
 
   /** Finger moving (in cells, relative to where it went down). */
   onDrag(dx: number, dy: number): void {
+    this.poke();
     if (this.busy || this.ended) return;
     this.view.drag(dx, dy);
   }

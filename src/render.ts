@@ -177,7 +177,17 @@ export class Renderer {
   vm: ViewModel | null = null;
   cell = 40;
   selected: Pos | null = null;
-  hint: [Pos, Pos] | null = null;
+  /** The suggested move ([p, p] for a special to tap); its nudge starts when it is set. */
+  get hint(): [Pos, Pos] | null {
+    return this.hintMove;
+  }
+  set hint(h: [Pos, Pos] | null) {
+    if (h === this.hintMove) return;
+    this.hintMove = h;
+    this.hintAt = this.time;
+  }
+  private hintMove: [Pos, Pos] | null = null;
+  private hintAt = 0;
   sfx: Sfx | null = null;
   readonly clock = new Clock();
   readonly camera = new Camera();
@@ -2488,21 +2498,28 @@ export class Renderer {
     this.idleNow = this.idleStarted = 0;
     const pressScale = FEEL.touch.pressScale - 1;
     const refillScale = FEEL.refill.startScale;
-    // Hint: both tiles pulse and nudge toward each other.
-    const hintWave = 0.5 - 0.5 * Math.cos(this.time * H.pulseSpeed);
+    // Hint: the two tiles nudge toward each other and back (twice), then rest. Never during a move.
+    const showHint = !!hint && !this.playing;
+    let hintWave = 0;
+    if (showHint && !reduced) {
+      const q = ((this.time - this.hintAt) % H.every) / H.nudgeTime;
+      if (q < 1) hintWave = Math.sin(q * Math.PI * 2) ** 2;
+    }
     let glows = 0;
     for (const v of this.tiles.values()) {
       if (v.y < -1.2) continue;
       let sc = v.scale * v.lift * (1 + pressScale * v.press);
       let nx = 0;
       let ny = 0;
-      if (hint && !v.falling) {
+      if (hintWave > 0 && hint && !v.falling) {
         const k = hint[0][0] === v.ty && hint[0][1] === v.tx ? 0 : hint[1][0] === v.ty && hint[1][1] === v.tx ? 1 : -1;
         if (k >= 0) {
-          sc *= 1 + H.pulse * hintWave;
           const o = hint[1 - k];
-          nx = (o[1] - v.tx) * H.nudge * hintWave;
-          ny = (o[0] - v.ty) * H.nudge * hintWave;
+          if (o[0] === v.ty && o[1] === v.tx) ny = -H.hop * hintWave;
+          else {
+            nx = (o[1] - v.tx) * H.nudge * hintWave;
+            ny = (o[0] - v.ty) * H.nudge * hintWave;
+          }
         }
       }
       if (v.special !== 'none' && !v.item && !reduced) sc *= 1 + I.breathe * Math.sin(this.time * I.breatheSpeed + v.id * 1.7);
@@ -2562,6 +2579,18 @@ export class Renderer {
         const ice = this.ob.ice[r][c];
         if (ice > 0) this.drawCell(ctx, this.sprites.obstacle('ice', ice), r, c);
       }
+    }
+
+    if (hint && !this.playing && settings.reducedMotion) {
+      // Reduced motion: the hint is a soft, still outline on its tiles.
+      ctx.globalAlpha = FEEL.hint.outlineAlpha;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = s * 0.05;
+      for (const [r, c] of hint) {
+        roundRect(ctx, c * s + s * 0.08, r * s + s * 0.08, s * 0.84, s * 0.84, s * 0.18);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
     }
 
     if (this.selected) {
