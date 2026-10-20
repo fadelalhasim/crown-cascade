@@ -1258,3 +1258,14 @@ html.reduce-motion .tutor.on .tutor-hand.tap {
     animation: none;
   }
 }
+
+/* The in-game "reduce motion" toggle (html.reduce-motion) also stops the Phase C decorative motion. */
+html.reduce-motion .goal.near canvas,
+html.reduce-motion .tutor-caption,
+html.reduce-motion .almost-goals .goal {
+  animation: none;
+}
+html.reduce-motion .tutor svg:first-child,
+html.reduce-motion #board-wrap .board-stack {
+  transition: none;
+}
