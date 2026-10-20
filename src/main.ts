@@ -1245,6 +1245,15 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
   });
 }
 
+// Installed app (PWA): a service worker keeps every file for offline play (release builds only).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker
+    .register('./sw.js')
+    .then(() => navigator.serviceWorker.ready)
+    .then((reg) => reg.active?.postMessage({ cache: [location.href, ...performance.getEntriesByType('resource').map((e) => e.name)] }))
+    .catch(() => {});
+}
+
 // Dev-only handle for automated checks in the browser console.
 if (import.meta.env.DEV) {
   (window as unknown as { __cc: unknown }).__cc = {
