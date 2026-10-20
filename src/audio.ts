@@ -147,6 +147,12 @@ export class Sfx {
   gift(): void {
     this.b.gift();
   }
+  almost(): void {
+    this.b.almost();
+  }
+  extraMoves(): void {
+    this.b.extraMoves();
+  }
   crack(delay = 0, broke = false): void {
     if (settings.audio === 'A') this.a.crack(delay);
     else this.b.crack(delay, broke);
@@ -263,6 +269,8 @@ export class Sfx {
       ['aim on', () => this.aim(true)],
       ['aim off', () => this.aim(false)],
       ['booster gift', () => this.gift()],
+      ['out of moves (almost)', () => this.almost()],
+      ['extra moves', () => this.extraMoves()],
       ['crate hit', () => this.crack()],
       ['crate break', () => this.crack(0, true)],
       ['chest open', () => this.chestOpen()],

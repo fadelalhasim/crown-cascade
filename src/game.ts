@@ -191,8 +191,13 @@ export class Game {
     this.view.aim = null;
   }
 
+  /** Times the player bought extra moves in this level (the offer gets dearer). */
+  continues = 0;
+
+  /** Out of moves, offer accepted: the same board, score and goals carry on with [n] more moves. */
   addMoves(n: number): void {
     this.moves += n;
+    this.continues++;
     this.ended = false;
     this.ui.hud(this);
   }
@@ -319,7 +324,7 @@ export class Game {
     if (this.moves <= 0) {
       this.ended = true;
       if (this.disposed) return;
-      this.sfx.lose();
+      // The UI runs the "almost!" beat and the offer; the lose sound waits for a decline.
       this.ui.lose(this);
     }
   }

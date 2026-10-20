@@ -2,7 +2,7 @@ import './style.css';
 import { goalTotal, type GoalSpec, type LevelDef, type PreBooster } from './board';
 import { Sfx } from './audio';
 import { AREAS, areaDone, areaSvg, currentArea } from './castle';
-import { ECONOMY, IN_LEVEL, PRE_LEVEL, coinsForStars, type BoosterKind } from './economy';
+import { ECONOMY, IN_LEVEL, PRE_LEVEL, coinsForStars, offerPrice, type BoosterKind } from './economy';
 import { Game, type GameUI, type TargetBooster } from './game';
 import { getLevel } from './levels';
 import { fillLives, formatCountdown, lives, loseLife, nextLifeIn } from './lives';
@@ -96,6 +96,7 @@ function show(screen: Screen): void {
     if (game) game.disposed = true;
     game = null;
     tutor.stop();
+    clearAlmost();
   }
   if (screen === 'home') renderHome();
   if (screen === 'map') renderMap();
@@ -209,7 +210,7 @@ function openModal(html: string, buttons: ModalButton[]): HTMLElement {
     clearTimeout(closing);
     closing = null;
   }
-  $('modal').classList.remove('closing');
+  $('modal').classList.remove('closing', 'offer');
   if ($('modal').classList.contains('hidden')) sfx.popup(true);
   panel.className = 'panel';
   panel.innerHTML = html;
@@ -697,31 +698,107 @@ const ui: GameUI = {
   lose(g) {
     if (g !== game) return;
     tutor.stop();
-    const afford = save.coins >= ECONOMY.extraMovesPrice;
-    const panel = openModal(
-      `<div class="big-emoji calm">⏳</div><h2>نفدت الحركات</h2><p class="sub">كنت قريب! بقي عليك:</p><div class="goal-preview"></div>` +
-        `<p class="sub small">${afford ? `${ECONOMY.extraMoves} حركات إضافية مقابل 🪙 ${ECONOMY.extraMovesPrice} — معك 🪙 ${save.coins}` : `معك 🪙 ${save.coins} فقط، والحركات الإضافية بـ 🪙 ${ECONOMY.extraMovesPrice}`}</p>`,
-      [
-      {
-        label: `+${ECONOMY.extraMoves} حركات · 🪙 ${ECONOMY.extraMovesPrice}`,
-        cls: 'green',
-        disabled: !afford,
-        onClick: () => {
-          save.coins -= ECONOMY.extraMovesPrice;
-          store(save);
-          closeModal();
-          g.addMoves(ECONOMY.extraMoves);
-        },
-      },
-      { label: 'استسلام (تخسر روحاً)', cls: 'gray', onClick: () => (abandonLevel(), closeModal(), show('home')) },
-    ]);
-    panel.classList.add('lose');
-    const preview = panel.querySelector('.goal-preview')!;
-    for (const goal of g.board.goals) {
-      if (goal.remaining > 0) preview.append(goalItem(goal.type, goal.color, goal.remaining, 40).item);
-    }
+    tutor.unsay();
+    outOfMoves(g);
   },
 };
+
+/**
+ * Out of moves with goals left: a short "almost!" beat (the board calms and
+ * the remaining goals gather above it, icons and counts only), then the
+ * +moves offer with those goals still in view. Accepting carries on with the
+ * same board; declining plays the calm lose sequence.
+ */
+function outOfMoves(g: Game): void {
+  const wrap = $('board-wrap');
+  wrap.classList.add('almost');
+  const box = $('almost');
+  box.innerHTML = '';
+  g.board.goals.forEach((goal, i) => {
+    if (goal.remaining <= 0) return;
+    const el = goalItem(goal.type, goal.color, goal.remaining, 46).item;
+    el.style.animationDelay = `${i * FEEL.offer.goalStagger}s`;
+    box.append(el);
+  });
+  box.classList.remove('hidden');
+  sfx.almost();
+  settings.vibrate([18, 60, 18]);
+  setTimeout(() => {
+    if (game === g && g.ended) offerMoves(g);
+  }, (settings.reducedMotion ? 0.4 : FEEL.offer.almostTime) * 1000);
+}
+
+/** Clears the "almost!" beat (continue, give up or leaving the level). */
+function clearAlmost(): void {
+  $('board-wrap').classList.remove('almost');
+  $('almost').classList.add('hidden');
+}
+
+function offerMoves(g: Game): void {
+  const price = offerPrice(g.continues);
+  const afford = save.coins >= price;
+  const n = ECONOMY.extraMoves;
+  const panel = openModal(
+    `<div class="offer-chip"><b>+${n}</b><small>حركات</small></div><h2>كمّل المستوى!</h2>` +
+      (afford
+        ? `<p class="sub small">معك 🪙 ${save.coins}</p>`
+        : `<p class="sub small need">معك 🪙 ${save.coins} — ينقصك 🪙 ${price - save.coins}</p>`),
+    [
+      {
+        label: afford ? `+${n} حركات · 🪙 ${price}` : `🪙 ${price} (غير كافية)`,
+        cls: 'green big',
+        disabled: !afford,
+        onClick: () => {
+          if (save.coins < price || game !== g) return;
+          save.coins -= price;
+          store(save);
+          onModalClose = () => continueLevel(g, n);
+          closeModal();
+        },
+      },
+      { label: 'استسلام', cls: 'gray', onClick: () => ((onModalClose = () => loseLevel(g)), closeModal()) },
+    ],
+  );
+  panel.classList.add('offer');
+  $('modal').classList.add('offer');
+}
+
+/** The offer was taken: the moves fly into the counter and play goes on. */
+function continueLevel(g: Game, n: number): void {
+  $('modal').classList.remove('offer');
+  clearAlmost();
+  if (game !== g) return;
+  g.addMoves(n);
+  sfx.extraMoves();
+  settings.vibrate(30);
+  const moves = $('moves');
+  springBounce(moves.parentElement as HTMLElement, 8);
+  const r = moves.getBoundingClientRect();
+  overlay.burst(r.left + r.width / 2, r.top + r.height / 2, ['#7dff9a', '#ffffff', '#ffe27a'], 18, 200, 0.6, 200);
+  renderTopbar();
+}
+
+/** Declined: the calm Phase B lose sequence (it costs a life). */
+function loseLevel(g: Game): void {
+  $('modal').classList.remove('offer');
+  clearAlmost();
+  if (game !== g) return;
+  sfx.lose();
+  abandonLevel();
+  const panel = openModal(
+    `<div class="big-emoji calm">⏳</div><h2>نفدت الحركات</h2><p class="sub">بقي عليك:</p><div class="goal-preview"></div>` +
+      `<p class="sub small">خسرت روحاً — حاول مرة ثانية!</p>`,
+    [
+      { label: 'حاول مجدداً', cls: 'green', onClick: () => ((onModalClose = () => (show('map'), preLevel(g.def.id))), closeModal()) },
+      { label: 'الخريطة', cls: 'gray', onClick: () => ((onModalClose = () => show('map')), closeModal()) },
+    ],
+  );
+  panel.classList.add('lose');
+  const preview = panel.querySelector('.goal-preview')!;
+  for (const goal of g.board.goals) {
+    if (goal.remaining > 0) preview.append(goalItem(goal.type, goal.color, goal.remaining, 40).item);
+  }
+}
 
 // ------------------------------------------------------------------ boosters
 

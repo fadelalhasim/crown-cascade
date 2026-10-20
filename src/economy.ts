@@ -30,7 +30,10 @@ export const ECONOMY = {
   /** Coins for winning with 1, 2 and 3 stars. */
   winCoins: [30, 50, 80],
   extraMoves: 5,
+  /** The first +moves offer in a level costs this (kept for older code paths). */
   extraMovesPrice: 100,
+  /** Each further offer in the same level costs the next price (the last one repeats). */
+  extraMovesPrices: [100, 150, 250],
   refillLivesPrice: 150,
   boosters: {
     hammer: { price: 120, pack: 3, unlockLevel: 2, starting: 2 },
@@ -42,6 +45,12 @@ export const ECONOMY = {
     light: { price: 220, pack: 2, unlockLevel: 11, starting: 1 },
   } satisfies Record<BoosterKind, BoosterConfig>,
 } as const;
+
+/** Price of the +moves offer after [used] earlier continues in the same level. */
+export const offerPrice = (used: number): number => {
+  const p = ECONOMY.extraMovesPrices;
+  return p[Math.min(Math.max(0, used), p.length - 1)];
+};
 
 export const coinsForStars = (stars: number): number =>
   stars <= 0 ? 0 : ECONOMY.winCoins[Math.min(stars, ECONOMY.winCoins.length) - 1];

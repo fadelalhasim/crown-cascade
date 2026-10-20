@@ -155,6 +155,14 @@ export const FEEL = {
     lightSpin: 0.7,
   },
 
+  /** Out of moves: the "almost!" beat before the +moves offer (Phase C). */
+  offer: {
+    /** Seconds the remaining goals gather over the calm board before the offer opens. */
+    almostTime: 1.25,
+    /** Stagger between goal icons popping in (s). */
+    goalStagger: 0.12,
+  },
+
   /** In-level boosters: aiming and activation (Phase C). */
   boosters: {
     /** The board dims this much while a booster is being aimed. */

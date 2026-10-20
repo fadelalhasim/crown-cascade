@@ -260,6 +260,24 @@ export class SoundsB {
     this.e.noise({ vol: 0.025, freq: 4000, to: 7000, q: 2, a: 0.04, d: 0.2, r: 0.1, delay: 0.1, cat: 'reward' });
   }
 
+  /** Out of moves with goals left: a gentle, hopeful "so close" (two soft rising notes). */
+  almost(): void {
+    if (!this.e.allow('almost', 1)) return;
+    this.e.duck(0.25, 1.2);
+    [4, 5].forEach((k, i) =>
+      this.e.fm(note(step(k)), { ratio: 2, index: 0.8, index2: 0.1, vol: 0.05, a: 0.03, d: 0.3, s: 0.3, hold: 0.1, r: 0.4, delay: i * 0.18, verb: 0.5, lp: 3500, cat: 'reward' }),
+    );
+  }
+
+  /** Extra moves bought: a bright rising run that lands on the moves counter. */
+  extraMoves(): void {
+    if (!this.e.allow('extraMoves', 0.5)) return;
+    [0, 1, 2, 3, 4].forEach((k, i) =>
+      this.e.fm(note(step(5 + k)), { ratio: 2, index: 1.2, index2: 0.2, vol: 0.045, a: 0.003, d: 0.1, r: 0.12, delay: i * 0.05, verb: 0.4, lp: 6000, cat: 'reward' }),
+    );
+    this.e.body(220, { vol: 0.06, delay: 0.26, cat: 'reward' });
+  }
+
   /** A tile turning into a special. */
   convert(): void {
     if (!this.e.allow('convert', 0.1)) return;
