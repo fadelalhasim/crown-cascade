@@ -186,7 +186,7 @@ export function drawRocket(ctx: Ctx, r: number): void {
   }
 }
 
-export function drawBomb(ctx: Ctx, r: number, time: number, spark = true): void {
+export function drawBomb(ctx: Ctx, r: number): void {
   ctx.strokeStyle = '#8a5a2b';
   ctx.lineWidth = r * 0.12;
   ctx.lineCap = 'round';
@@ -207,28 +207,19 @@ export function drawBomb(ctx: Ctx, r: number, time: number, spark = true): void 
   ctx.fill();
   ctx.fillStyle = '#4b5578';
   ctx.fillRect(r * 0.08, -r * 0.72, r * 0.34, r * 0.24);
-  if (spark) drawFuseSpark(ctx, r, time);
+  // A still ember on the fuse tip (no flicker: the board stays calm).
+  ctx.fillStyle = '#ff9a2e';
+  ctx.beginPath();
+  ctx.arc(r * 0.8, -r * 0.82, r * 0.11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffe08a';
+  ctx.beginPath();
+  ctx.arc(r * 0.8, -r * 0.82, r * 0.05, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
   ctx.beginPath();
   ctx.ellipse(-r * 0.3, -r * 0.18, r * 0.22, r * 0.12, -0.6, 0, Math.PI * 2);
   ctx.fill();
-}
-
-/** The bomb's burning fuse tip (drawn separately so the bomb body can be cached). */
-export function drawFuseSpark(ctx: Ctx, r: number, time: number, glow = true): void {
-  const spark = r * (0.28 + 0.08 * Math.sin(time * 25));
-  ctx.save();
-  ctx.translate(r * 0.8, -r * 0.82);
-  ctx.rotate(time * 6);
-  ctx.fillStyle = '#ffe14a';
-  if (glow) {
-    ctx.shadowColor = '#ff9a00';
-    ctx.shadowBlur = r * 0.5;
-  }
-  ctx.beginPath();
-  SHAPES[3](ctx, spark);
-  ctx.fill();
-  ctx.restore();
 }
 
 export function drawPropeller(ctx: Ctx, r: number, time: number): void {
@@ -294,20 +285,10 @@ export function drawLight(ctx: Ctx, r: number, time: number): void {
   ctx.beginPath();
   ctx.arc(0, 0, r * 0.55, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#fff';
-  for (let k = 0; k < 4; k++) {
-    const a = time * 1.5 + (k * Math.PI) / 2;
-    ctx.save();
-    ctx.translate(Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95);
-    ctx.beginPath();
-    SHAPES[3](ctx, r * (0.14 + 0.05 * Math.sin(time * 6 + k)));
-    ctx.fill();
-    ctx.restore();
-  }
 }
 
-/** A golden egg with a shine and a twinkle. */
-export function drawEgg(ctx: Ctx, r: number, time: number, twinkle = true): void {
+/** A golden egg with a fixed highlight. */
+export function drawEgg(ctx: Ctx, r: number): void {
   const g = ctx.createRadialGradient(-r * 0.3, -r * 0.45, r * 0.08, 0, 0, r * 1.1);
   g.addColorStop(0, '#fff6c8');
   g.addColorStop(0.45, '#ffc93c');
@@ -323,15 +304,6 @@ export function drawEgg(ctx: Ctx, r: number, time: number, twinkle = true): void
   ctx.beginPath();
   ctx.ellipse(-r * 0.22, -r * 0.36, r * 0.14, r * 0.26, -0.3, 0, Math.PI * 2);
   ctx.fill();
-  if (!twinkle) return;
-  const tw = r * (0.12 + 0.05 * Math.sin(time * 6));
-  ctx.fillStyle = '#ffffff';
-  ctx.save();
-  ctx.translate(r * 0.42, -r * 0.62);
-  ctx.beginPath();
-  SHAPES[3](ctx, tw);
-  ctx.fill();
-  ctx.restore();
 }
 
 /** Ice over a locked tile: frosty glass with streaks; double ice is thicker and bluer. */
@@ -470,7 +442,7 @@ export function drawTile(
   ctx.ellipse(0, r * 0.95, r * 0.72, r * 0.16, 0, 0, Math.PI * 2);
   ctx.fill();
   if (item) {
-    drawEgg(ctx, r, time);
+    drawEgg(ctx, r);
     ctx.restore();
     return;
   }
@@ -486,7 +458,7 @@ export function drawTile(
       drawRocket(ctx, r);
       break;
     case 'bomb':
-      drawBomb(ctx, r, time);
+      drawBomb(ctx, r);
       break;
     case 'propeller':
       drawPropeller(ctx, r, time);

@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { installFakeDom } from './helpers/fakeDom';
+import { Renderer } from '../src/render';
+import { Rng } from '../src/rng';
+import { idleBoard } from '../src/debug';
+import { settings } from '../src/feel/settings';
+import { importTuning } from '../src/feel/tuning';
+import { FEEL } from '../src/feel/feelConfig';
+
+const store = new Map<string, string>();
+(globalThis as unknown as { localStorage: Storage }).localStorage = {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => void store.set(k, v),
+  removeItem: (k: string) => void store.delete(k),
+  clear: () => store.clear(),
+  key: () => null,
+  length: 0,
+};
+
+const SHINY = /shine|sheen|glint|twinkle|sparkle|gleam|shimmer|spark/i;
+
+/** A renderer showing the idle board (every tile type, special, egg and obstacle). */
+function idleView(): Renderer {
+  const view = new Renderer(installFakeDom());
+  view.setBoard(idleBoard(new Rng(42)), false);
+  return view;
+}
+
+describe('a calm board: nothing shines at rest', () => {
+  for (const tier of ['high', 'low'] as const) {
+    it(`10 s of idle (${tier}): no particles, no tweens, no glow`, () => {
+      settings.quality = tier;
+      const view = idleView();
+      const sprites = view.sprites as unknown as { glow: (...a: unknown[]) => unknown; particle: (shape: string, color: string) => unknown };
+      let glows = 0;
+      const requested: string[] = [];
+      const glow = sprites.glow.bind(view.sprites);
+      const particle = sprites.particle.bind(view.sprites);
+      sprites.glow = (...a) => (glows++, glow(...a));
+      sprites.particle = (shape, color) => (requested.push(shape), particle(shape, color));
+      let spawned = 0;
+      const emit = view.particles.emit.bind(view.particles);
+      view.particles.emit = (e) => (spawned++, emit(e));
+      for (let k = 0; k < 600; k++) {
+        view.frame(1 / 60);
+        expect(view.tweens.count).toBe(0);
+      }
+      expect(spawned).toBe(0);
+      expect(view.particles.count).toBe(0);
+      expect(glows).toBe(0);
+      expect(requested).toEqual([]);
+      settings.quality = 'auto';
+    });
+  }
+
+  it('tile views have no shine channel and the sprite cache has no shine variants', () => {
+    settings.quality = 'high';
+    const view = idleView();
+    for (let k = 0; k < 120; k++) view.frame(1 / 60);
+    const keys = view.sprites.keys();
+    expect(keys.length).toBeGreaterThan(5);
+    for (const k of keys) expect(k).not.toMatch(SHINY);
+    const tiles = (view as unknown as { tiles: Map<number, object> }).tiles;
+    for (const v of tiles.values()) expect('shine' in v).toBe(false);
+    settings.quality = 'auto';
+  });
+
+  it('no idle shine values are left in FEEL (match sparkles are feedback and stay)', () => {
+    const walk = (o: unknown, path: string): string[] =>
+      o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => [`${path}.${k}`, ...walk(v, `${path}.${k}`)]) : [];
+    for (const p of [...walk(FEEL.idle, 'idle'), ...walk(FEEL.hint, 'hint')]) expect(p).not.toMatch(SHINY);
+    for (const name of FEEL.tiles.idle) expect(name).not.toMatch(SHINY);
+  });
+
+  it('old tuning exports with removed shine keys still load', () => {
+    const before = FEEL.swap.time;
+    const n = importTuning(JSON.stringify({ 'idle.shineEvery': 1.4, 'idle.shineTime': 0.55, 'swap.time': 0.2 }));
+    expect(n).toBe(1);
+    expect(FEEL.swap.time).toBe(0.2);
+    expect((FEEL.idle as Record<string, unknown>).shineEvery).toBeUndefined();
+    FEEL.swap.time = before;
+  });
+
+  it('old settings with removed shine keys still load', () => {
+    store.set('crown-cascade-settings-v1', JSON.stringify({ quality: 'medium', shine: true, idleShine: 0.5, feature: { shine: true } }));
+    expect(() => settings.load()).not.toThrow();
+    expect(settings.quality).toBe('medium');
+    expect('shine' in settings.feature).toBe(false);
+    settings.quality = 'auto';
+  });
+});

@@ -54,8 +54,6 @@ class TileView {
   /** Offsets in cells (shakes, nudges, pushes). */
   ox = 0;
   oy = 0;
-  /** Idle shine (1 → 0 while it sweeps). */
-  shine = 0;
   /** Touch: 0 rest → 1 fully pressed. */
   press = 0;
   /** Extra scale while swapping (lead tile grows, trailing tile shrinks). */
@@ -238,7 +236,6 @@ export class Renderer {
   /** Watchdog: seconds playback has waited with nothing animating. */
   private stall = 0;
   private stallWake: (() => void) | null = null;
-  private shineIn = 1;
 
   /** Static floor layer (background, grass, settled carpet, exits) on its own canvas. */
   private readonly floor: HTMLCanvasElement | null;
@@ -384,7 +381,7 @@ export class Renderer {
     v.wait = 0;
     v.falling = false;
     v.scale = v.sx = v.sy = v.alpha = 1;
-    v.rot = v.ox = v.oy = v.shine = v.press = 0;
+    v.rot = v.ox = v.oy = v.press = 0;
     v.lift = v.enter = v.grav = 1;
     v.idlePeriod = FEEL.tiles.idleEvery * vary(0.25, id, 6);
     v.idleNext = this.time + hash01(id, 7) * v.idlePeriod;
@@ -1164,7 +1161,6 @@ export class Renderer {
     if (this.energy < this.energyTarget) this.energy = Math.min(this.energyTarget, this.energy + R.energyRise * dt);
     else if (this.energy > this.energyTarget) this.energy = Math.max(this.energyTarget, this.energy - dt / R.energyCalm);
     this.tension += (this.tensionTarget - this.tension) * Math.min(1, dt * 3);
-    this.idleShine(dt);
     this.watchdog(dt);
     this.camera.update(dt);
     this.particles.cap = settings.particleCap;
@@ -2279,7 +2275,8 @@ export class Renderer {
 
   /**
    * A rare, small idle detail per tile type (each tile on its own phase):
-   * heart beats, drop bobs, leaf sways, star twinkles, gem glints, flower turns.
+   * heart beats, drop bobs, leaf sways, star spins, gem rocks, flower turns.
+   * Motion only: nothing on the board shines or twinkles while it rests.
    * Returns [dx, dy, scale, rotation] adjustments.
    */
   private idleDetail(v: TileView): void {
@@ -2305,15 +2302,12 @@ export class Renderer {
       case 'sway':
         IDLE[3] = 0.12 * env * Math.sin(q * Math.PI * 3);
         break;
-      case 'twinkle':
+      case 'spin':
         IDLE[2] = 1 + 0.04 * env;
         IDLE[3] = 0.25 * env;
         break;
-      case 'glint':
-        if (q < 0.05 && v.shine <= 0) {
-          v.shine = 1;
-          this.tweens.to(v, 'shine', 0, FEEL.idle.shineTime, { ease: ease.linear });
-        }
+      case 'rock':
+        IDLE[3] = 0.08 * env * Math.sin(q * Math.PI * 2);
         break;
       case 'turn':
         IDLE[3] = 0.4 * ease.sineInOut(q) * env;
@@ -2470,7 +2464,6 @@ export class Renderer {
           const o = hint[1 - k];
           nx = (o[1] - v.tx) * H.nudge * hintWave;
           ny = (o[0] - v.ty) * H.nudge * hintWave;
-          glows++;
         }
       }
       if (v.special !== 'none' && !v.item) sc *= 1 + I.breathe * Math.sin(this.time * I.breatheSpeed + v.id * 1.7);
@@ -2487,10 +2480,10 @@ export class Renderer {
       ctx.globalAlpha = alpha;
       if (v.special === 'propeller' || v.special === 'light' || v.rot + IDLE[3] !== 0) ctx.drawImage(shadow, px - s / 2, py + s * 0.3, s, s * 0.3);
       this.drawPiece(ctx, v.color, v.special, v.item, px, py, sc * v.sx, sc * v.sy, v.rot + IDLE[3], box, true);
-      if (v.press > 0.01 || v.shine > 0.01 || v.special !== 'none') glows++;
+      if (v.press > 0.01) glows++;
     }
     ctx.globalAlpha = 1;
-    if (glows) this.drawGlows(ctx, hintWave);
+    if (glows) this.drawGlows(ctx);
 
     const Mt = FEEL.match;
     for (const d of this.dying) {
@@ -2619,24 +2612,13 @@ export class Renderer {
     }
   }
 
-  /** Additive glows: press ring, idle shines and the hint. */
-  private drawGlows(ctx: Ctx, hintWave: number): void {
+  /** The press glow under a finger: a response to touch, never an idle shine. */
+  private drawGlows(ctx: Ctx): void {
     const s = this.cell;
     const glow = this.sprites.glow();
-    const hint = this.hint;
     ctx.globalCompositeOperation = 'lighter';
     for (const v of this.tiles.values()) {
-      let a = 0;
-      if (v.press > 0.01) a = Math.max(a, 0.45 * v.press);
-      if (v.shine > 0.01) a = Math.max(a, 0.5 * Math.sin((1 - v.shine) * Math.PI));
-      if (v.special !== 'none' && !v.item) {
-        // Each special keeps a soft glow of its own so it stands out on the board.
-        const pulse = 0.5 + 0.5 * Math.sin(this.time * 4 + v.id);
-        a = Math.max(a, (v.special === 'light' ? 0.35 : 0.18) + 0.14 * pulse);
-      }
-      if (hint && !v.falling && ((hint[0][0] === v.ty && hint[0][1] === v.tx) || (hint[1][0] === v.ty && hint[1][1] === v.tx))) {
-        a = Math.max(a, 0.12 + 0.28 * hintWave);
-      }
+      const a = 0.45 * v.press;
       if (a <= 0.01) continue;
       const w = s * 1.35;
       ctx.globalAlpha = a;
@@ -2644,23 +2626,6 @@ export class Renderer {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-  }
-
-  /** Now and then a random resting tile catches the light, so the board never looks dead. */
-  private idleShine(dt: number): void {
-    this.shineIn -= dt;
-    if (this.shineIn > 0) return;
-    const I = FEEL.idle;
-    this.shineIn = I.shineEvery * (0.5 + Math.random());
-    if (this.playing || settings.reducedMotion || !this.tiles.size) return;
-    let k = Math.floor(Math.random() * this.tiles.size);
-    for (const v of this.tiles.values()) {
-      if (k-- > 0) continue;
-      if (v.falling || v.shine > 0) return;
-      v.shine = 1;
-      this.tweens.to(v, 'shine', 0, I.shineTime, { ease: ease.linear });
-      return;
-    }
   }
 
   /** Draws one piece (body sprite + its animated bits) centered at px, py. */
@@ -2690,14 +2655,6 @@ export class Renderer {
     } else {
       this.place(ctx, px, py, angle);
       ctx.drawImage(sprite, (-box * sx) / 2, (-box * sy) / 2, box * sx, box * sy);
-      this.unplace(ctx);
-    }
-    if (special === 'bomb') {
-      // The fuse spark: a cached star sprite instead of a path every frame.
-      const r = this.cell * 0.4;
-      const size = 2 * r * (0.28 + 0.08 * Math.sin(this.time * 25)) * sx;
-      this.place(ctx, px + r * 0.8 * sx, py - r * 0.82 * sy, this.time * 6);
-      ctx.drawImage(this.sprites.particle('star', '#ffe14a'), -size / 2, -size / 2, size, size);
       this.unplace(ctx);
     }
   }

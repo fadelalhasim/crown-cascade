@@ -1,4 +1,4 @@
-import type { LevelDef, Special } from './board';
+import { Board, type LevelDef, type Special } from './board';
 import { settings, type MotionPreset } from './feel/settings';
 import { TUNABLES, VOLUMES, applyPreset, exportTuning, getPath, importTuning, resetDefaults, setPath } from './feel/tuning';
 import type { Game } from './game';
@@ -28,6 +28,36 @@ export const SANDBOX: LevelDef = {
   layout: ['........', '........', '........', '........', '........', '........', 'bBtiIgc.', '...*....', '........'],
   goals: [],
 };
+
+/**
+ * A board to check that nothing shines or twinkles at rest: all six tile
+ * types, every special, a golden egg and every obstacle.
+ */
+export const IDLE_BOARD: LevelDef = {
+  id: 0,
+  moves: 999,
+  colors: 6,
+  layout: ['........', '........', '........', '........', '.*......', '........', 'bBtiIgc.', '........', '........'],
+  goals: [],
+};
+export const IDLE_SPECIALS: [number, number, Special][] = [
+  [1, 1, 'rocketH'],
+  [1, 3, 'rocketV'],
+  [1, 5, 'bomb'],
+  [2, 2, 'propeller'],
+  [2, 6, 'light'],
+];
+
+/** The idle board with its specials placed. */
+export function idleBoard(rng: Rng): Board {
+  const b = new Board(IDLE_BOARD, rng);
+  for (const [r, c, s] of IDLE_SPECIALS) {
+    const t = b.cells[r][c].tile!;
+    t.special = s;
+    t.color = -1;
+  }
+  return b;
+}
 
 const SINGLES: [string, Special][] = [
   ['🚀 ↔', 'rocketH'],
@@ -130,6 +160,11 @@ export function initDebug(d: DebugDeps): void {
 
   const sb = section('Effects sandbox');
   button(sb, 'Reset board', () => setup([]));
+  button(sb, 'Idle board (nothing may shine)', () => {
+    const g = d.startSandbox(IDLE_BOARD, new Rng(seed++));
+    for (const [r, c, s] of IDLE_SPECIALS) place(g, r, c, s);
+    d.renderer.setBoard(g.board, false);
+  });
   const singles = section('Specials (tap)');
   for (const [label, s] of SINGLES) {
     button(singles, label, () => {

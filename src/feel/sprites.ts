@@ -70,6 +70,11 @@ export class Sprites {
     return this.cache.size;
   }
 
+  /** Names of every cached sprite (for tests and the debug menu). */
+  keys(): string[] {
+    return [...this.cache.keys()];
+  }
+
   private get(key: string, w: number, h: number, paint: (ctx: Ctx) => void): Sprite {
     let s = this.cache.get(key);
     if (!s) {
@@ -102,7 +107,7 @@ export class Sprites {
       }
       ctx.translate(box / 2, box / 2);
       const r = this.cell * 0.4;
-      if (item) return drawEgg(ctx, r, 0, false);
+      if (item) return drawEgg(ctx, r);
       switch (special) {
         case 'none':
           return drawPiece(ctx, color, r);
@@ -112,7 +117,7 @@ export class Sprites {
           ctx.rotate(Math.PI / 2);
           return drawRocket(ctx, r);
         case 'bomb':
-          return drawBomb(ctx, r, 0, false);
+          return drawBomb(ctx, r);
         case 'propeller':
           return drawPropeller(ctx, r, 0);
         case 'light':
@@ -132,7 +137,7 @@ export class Sprites {
     });
   }
 
-  /** A white glare used for idle shines and press glows (drawn additively). */
+  /** A soft additive glow (press feedback, blast afterglow). */
   glow(color = '#ffffff'): Sprite {
     if (color === '#ffffff' && this.whiteGlow) return this.whiteGlow;
     const w = this.cell * 1.6;

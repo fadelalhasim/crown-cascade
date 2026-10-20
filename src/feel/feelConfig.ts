@@ -134,9 +134,6 @@ export const FEEL = {
   },
 
   idle: {
-    /** Average seconds between random shines on idle tiles. */
-    shineEvery: 1.4,
-    shineTime: 0.55,
     /** Breathing of special pieces: scale amplitude and speed (rad/s). */
     breathe: 0.035,
     breatheSpeed: 3.2,
@@ -158,7 +155,8 @@ export const FEEL = {
    */
   tiles: {
     pop: ['puff', 'splash', 'spin', 'sparkle', 'shatter', 'split'] as const,
-    idle: ['beat', 'bob', 'sway', 'twinkle', 'glint', 'turn'] as const,
+    /** Idle details are motion only (no shine): see Renderer.idleDetail. */
+    idle: ['beat', 'bob', 'sway', 'spin', 'rock', 'turn'] as const,
     /** Pop sound: chord tone (scale steps above the cascade note) and timbre. */
     chordStep: [0, 2, 4, 1, 3, 5],
     timbre: ['soft', 'drip', 'pluck', 'bell', 'glass', 'chime'] as const,
