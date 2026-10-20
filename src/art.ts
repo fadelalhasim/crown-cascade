@@ -333,6 +333,86 @@ export function drawLight(ctx: Ctx, r: number, time: number): void {
   ctx.fill();
 }
 
+// ------------------------------------------------------------------ booster tools
+
+/** The hammer booster: a wooden handle and a steel head, head up (pivot at the handle's end). */
+export function drawHammer(ctx: Ctx, r: number): void {
+  ctx.lineJoin = 'round';
+  roundRect(ctx, -r * 0.12, -r * 0.55, r * 0.24, r * 1.45, r * 0.1);
+  const wood = ctx.createLinearGradient(-r * 0.12, 0, r * 0.12, 0);
+  wood.addColorStop(0, '#d79a52');
+  wood.addColorStop(1, '#8a5222');
+  ctx.fillStyle = wood;
+  ctx.fill();
+  ctx.strokeStyle = '#4e2a0c';
+  ctx.lineWidth = r * 0.08;
+  ctx.stroke();
+  roundRect(ctx, -r * 0.62, -r * 0.95, r * 1.24, r * 0.5, r * 0.12);
+  const steel = ctx.createLinearGradient(0, -r * 0.95, 0, -r * 0.45);
+  steel.addColorStop(0, '#eef2fa');
+  steel.addColorStop(0.5, '#a9b4c8');
+  steel.addColorStop(1, '#5d6880');
+  ctx.fillStyle = steel;
+  ctx.fill();
+  ctx.strokeStyle = '#2d3446';
+  ctx.lineWidth = r * 0.1;
+  ctx.stroke();
+}
+
+/** The arrow booster: a golden arrow pointing along +x. */
+export function drawArrow(ctx: Ctx, r: number): void {
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#7a4a08';
+  ctx.lineWidth = r * 0.22;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.85, 0);
+  ctx.lineTo(r * 0.45, 0);
+  ctx.stroke();
+  ctx.strokeStyle = '#ffd25a';
+  ctx.lineWidth = r * 0.1;
+  ctx.stroke();
+  // Head.
+  ctx.beginPath();
+  ctx.moveTo(r * 0.95, 0);
+  ctx.lineTo(r * 0.35, -r * 0.36);
+  ctx.lineTo(r * 0.45, 0);
+  ctx.lineTo(r * 0.35, r * 0.36);
+  ctx.closePath();
+  ctx.fillStyle = '#ffe38a';
+  ctx.fill();
+  ctx.strokeStyle = '#7a4a08';
+  ctx.lineWidth = r * 0.08;
+  ctx.stroke();
+  // Feathers.
+  ctx.fillStyle = '#ff6b7a';
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.55, 0);
+    ctx.lineTo(-r * 0.9, s * r * 0.32);
+    ctx.lineTo(-r * 1.0, s * r * 0.28);
+    ctx.lineTo(-r * 0.78, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+/** The cannon booster's ball: dark iron with a fixed highlight. */
+export function drawCannonball(ctx: Ctx, r: number): void {
+  const g = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.05, 0, 0, r * 0.6);
+  g.addColorStop(0, '#8d95ad');
+  g.addColorStop(0.5, '#3a4157');
+  g.addColorStop(1, '#141824');
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.52, 0, Math.PI * 2);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = '#05070c';
+  ctx.lineWidth = r * 0.08;
+  ctx.stroke();
+}
+
 /** A golden egg with a fixed highlight. */
 export function drawEgg(ctx: Ctx, r: number): void {
   const g = ctx.createRadialGradient(-r * 0.3, -r * 0.45, r * 0.08, 0, 0, r * 1.1);

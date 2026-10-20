@@ -1,5 +1,6 @@
-import { Board, type LevelDef, type Pos, type Special } from './board';
+import { Board, type LevelDef, type Pos, type PreBooster, type Special } from './board';
 import { chooseHint } from './hint';
+import { ECONOMY, IN_LEVEL, PRE_LEVEL, type BoosterKind } from './economy';
 import { Rng } from './rng';
 
 /**
@@ -195,14 +196,59 @@ export const SEED_TRIES = 400;
  * scripts need, searched deterministically from the level id. Null if no
  * script needs anything or nothing was found (the game then uses a random seed).
  */
-export function tutorialSeed(def: LevelDef, scripts: Script[], boosters: Special[]): number | null {
+export function tutorialSeed(def: LevelDef, scripts: Script[], boosters: readonly PreBooster[]): number | null {
   const needs = scripts.map((s) => s.needs).filter((n): n is (b: Board) => boolean => !!n);
   if (!needs.length) return null;
   for (let k = 0; k < SEED_TRIES; k++) {
     const seed = (def.id * 7919 + k * 104729) >>> 0;
     const b = new Board(def, new Rng(seed));
-    b.placeBoosters(boosters);
+    b.placePreBoosters(boosters);
     if (needs.every((n) => n(b))) return seed;
   }
   return null;
+}
+
+// ---------------------------------------------------------------- boosters
+
+/** First unlock of an in-level booster: the spotlight finds it in the tray. */
+export function trayScript(kind: string, caption: string): Script {
+  return { id: `booster:${kind}`, steps: [() => ({ kind: 'look', target: `#boosters [data-kind="${kind}"]`, caption })] };
+}
+
+/**
+ * First unlock of a pre-level booster: one is placed on the board as a gift
+ * and the player fires it, then learns where to pick it before a level.
+ */
+export function giftScript(kind: PreBooster, caption: string): Script {
+  return {
+    id: `booster:${kind}`,
+    steps: [
+      (b) => tapStep(findSpecial(b, kind), caption),
+      () => ({ kind: 'look', caption: 'تقدر تختار المعززات قبل أي مستوى من نافذة البدء' }),
+    ],
+  };
+}
+
+/** One-line captions shown the first time each booster unlocks (tutorial system). */
+export const BOOSTER_INTRO: Record<BoosterKind, string> = {
+  hammer: 'جديد! المطرقة: اضغطها ثم اختر قطعة لتحطيمها',
+  arrow: 'جديد! السهم: اضغطه ثم اختر صفاً ليمسحه كله',
+  cannon: 'جديد! المدفع: اضغطه ثم اختر عموداً ليمسحه كله',
+  shuffle: 'جديد! الخلط: يعيد ترتيب القطع متى احتجت',
+  rocket: 'هدية! صاروخ مجاني على اللوحة: اضغط عليه',
+  bomb: 'هدية! قنبلة مجانية على اللوحة: اضغط عليها',
+  light: 'هدية! كرة ضوء مجانية على اللوحة: اضغط عليها',
+};
+
+/**
+ * Booster lessons for a level start: each booster unlocking at or before this
+ * level that the player hasn't been shown. A pre-level one arrives as a free
+ * gift placed on the board (unless the player already picked it).
+ */
+export function boosterLessons(levelId: number, seen: readonly string[], picked: readonly string[]): { scripts: Script[]; gifts: PreBooster[] } {
+  const fresh = (b: BoosterKind) => levelId >= ECONOMY.boosters[b].unlockLevel && !seen.includes(`booster:${b}`);
+  const gifts = PRE_LEVEL.filter((b) => fresh(b) && !picked.includes(b)) as PreBooster[];
+  const scripts = gifts.map((b) => giftScript(b, BOOSTER_INTRO[b]));
+  for (const b of IN_LEVEL) if (fresh(b)) scripts.push(trayScript(b, BOOSTER_INTRO[b]));
+  return { scripts, gifts };
 }

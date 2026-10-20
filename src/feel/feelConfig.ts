@@ -155,6 +155,22 @@ export const FEEL = {
     lightSpin: 0.7,
   },
 
+  /** In-level boosters: aiming and activation (Phase C). */
+  boosters: {
+    /** The board dims this much while a booster is being aimed. */
+    dim: 0.26,
+    /** Brightness of the cells the aimed booster would hit. */
+    aimAlpha: 0.28,
+    /** Hammer wind-up + swing (s) before it strikes, and how long it lingers after. */
+    hammerSwing: 0.22,
+    hammerLinger: 0.18,
+    /** The arrow is drawn back / the cannon fires for this long before the line clears. */
+    arrowDraw: 0.12,
+    cannonFire: 0.1,
+    /** Tiles lift before the shuffle swirls them. */
+    shuffleLift: 0.16,
+  },
+
   /** Tutorials (spotlight, hand, caption outside the board). */
   tutor: {
     /** The spotlight fades in this long after the caption appears (s). */
@@ -380,6 +396,8 @@ export const FEEL = {
 
   /** Interface timings (applied to CSS through custom properties at startup). */
   ui: {
+    /** Seconds a short note (a locked booster) stays in the caption above the board. */
+    noteTime: 1.8,
     pressScale: 0.94,
     popupIn: 0.32,
     popupOut: 0.14,

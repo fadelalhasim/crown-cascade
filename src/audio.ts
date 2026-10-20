@@ -137,6 +137,16 @@ export class Sfx {
   convert(): void {
     this.k.convert();
   }
+  /** Phase C sounds exist only in the current palette (they play with either A/B set). */
+  tool(kind: 'hammer' | 'arrow' | 'cannon' | 'shuffle', pan = 0, strike = 0.2): void {
+    this.b.tool(kind, pan, strike);
+  }
+  aim(on: boolean): void {
+    this.b.aim(on);
+  }
+  gift(): void {
+    this.b.gift();
+  }
   crack(delay = 0, broke = false): void {
     if (settings.audio === 'A') this.a.crack(delay);
     else this.b.crack(delay, broke);
@@ -246,6 +256,13 @@ export class Sfx {
       ['combo big', () => this.combo('big')],
       ['combo huge', () => this.combo('huge')],
       ['convert', () => this.convert()],
+      ['booster hammer', () => this.tool('hammer')],
+      ['booster arrow', () => this.tool('arrow')],
+      ['booster cannon', () => this.tool('cannon')],
+      ['booster shuffle', () => this.tool('shuffle')],
+      ['aim on', () => this.aim(true)],
+      ['aim off', () => this.aim(false)],
+      ['booster gift', () => this.gift()],
       ['crate hit', () => this.crack()],
       ['crate break', () => this.crack(0, true)],
       ['chest open', () => this.chestOpen()],

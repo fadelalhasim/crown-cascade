@@ -1,4 +1,4 @@
-import { Board, CHEST_COINS, type Act, type LevelDef, type Pos, type Special } from './board';
+import { Board, CHEST_COINS, type Act, type LevelDef, type Pos, type PreBooster } from './board';
 import { Rng } from './rng';
 import type { PlayHooks, Renderer } from './render';
 import type { Sfx } from './audio';
@@ -6,11 +6,10 @@ import type { BoosterKind } from './economy';
 import { FEEL } from './feel/feelConfig';
 import { chooseHint } from './hint';
 import { settings } from './feel/settings';
-import { resolveBonus, resolveCascade, resolveShuffle, resolveSwap, type MoveEvent } from './turn';
+import { resolveBonus, resolveBooster, resolveCascade, resolveShuffle, resolveSwap, type MoveEvent } from './turn';
 
 export interface GameUI {
   hud(g: Game): void;
-  banner(text: string): void;
   boosterUsed(kind: BoosterKind): void;
   win(g: Game, stars: number): void;
   /** A treasure chest opened: [coins] found inside. */
@@ -86,11 +85,11 @@ export class Game {
     private readonly view: Renderer,
     private readonly sfx: Sfx,
     private readonly ui: GameUI,
-    preBoosters: Special[] = [],
+    preBoosters: readonly PreBooster[] = [],
     rng = new Rng((Date.now() ^ (def.id * 7919)) >>> 0),
   ) {
     this.board = new Board(def, rng);
-    this.board.placeBoosters(preBoosters);
+    this.board.placePreBoosters(preBoosters);
     this.moves = def.moves;
     this.shownGoals = this.board.goals.map((g) => g.remaining);
     view.setBoard(this.board);
@@ -155,6 +154,8 @@ export class Game {
     // Any touch cancels the hint at once (and restarts its timer).
     this.poke();
     if (this.busy || this.ended || this.inBonus || !this.lockCell(p)) return;
+    // Aiming a booster: the cells it would hit light up under the finger.
+    if (this.mode) this.view.aim = p;
     if (this.view.press(p)) this.sfx.touch();
   }
 
@@ -178,9 +179,16 @@ export class Game {
   }
 
   toggleMode(kind: TargetBooster): void {
-    this.mode = this.mode === kind ? null : kind;
+    this.setMode(this.mode === kind ? null : kind);
     this.select(null);
     this.poke();
+  }
+
+  /** Enters or leaves booster targeting (the board dims while aiming). */
+  setMode(kind: TargetBooster | null): void {
+    this.mode = kind;
+    this.view.targeting = kind;
+    this.view.aim = null;
   }
 
   addMoves(n: number): void {
@@ -198,15 +206,15 @@ export class Game {
   async shuffleBooster(): Promise<void> {
     if (this.busy || this.ended) return;
     this.poke();
-    await this.run(resolveShuffle(this.board).events, true);
+    await this.run(resolveBooster(this.board, 'shuffle').events, true);
   }
 
   private async useTargetBooster(p: Pos): Promise<void> {
     const kind = this.mode!;
-    this.mode = null;
+    this.view.aim = p;
+    this.setMode(null);
     this.ui.boosterUsed(kind);
-    const act: Act = { kind: kind === 'hammer' ? 'hit' : kind === 'arrow' ? 'rocketH' : 'rocketV', r: p[0], c: p[1] };
-    await this.run(resolveCascade(this.board, [act], []).events, true);
+    await this.run(resolveBooster(this.board, kind, p).events, true);
   }
 
   private select(p: Pos | null): void {

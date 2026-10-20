@@ -1,4 +1,4 @@
-import type { Act, Board, ClearEvents, Pos, Special } from './board';
+import type { Act, Board, ClearEvents, InLevelTool, Pos, Special } from './board';
 
 /**
  * The logic → presentation contract. A move is resolved completely and
@@ -42,7 +42,9 @@ export type MoveEvent =
   /** The whole board rearranged (tile positions and colors after). */
   | { type: 'shuffle'; tiles: (TileInfo & { r: number; c: number })[] }
   /** Tiles turned into specials outside a pass (the leftover-moves bonus). */
-  | { type: 'convert'; tiles: { id: number; r: number; c: number; special: Special }[] };
+  | { type: 'convert'; tiles: { id: number; r: number; c: number; special: Special }[] }
+  /** An in-level booster is used at (r, c) (the view plays its activation before the passes). */
+  | { type: 'booster'; kind: InLevelTool; r: number; c: number };
 
 export interface TurnResult {
   events: MoveEvent[];
@@ -139,6 +141,23 @@ export function resolveSwap(b: Board, a: Pos, to: Pos): (TurnResult & { valid: b
   return { valid: true, ...res };
 }
 
+/**
+ * An in-level booster: the hammer hits one cell, the arrow clears row r, the
+ * cannon clears column c, the shuffle rearranges the board. It never costs a
+ * move. The first event names the booster so the view can play its own
+ * activation; the rest is an ordinary cascade.
+ */
+export function resolveBooster(b: Board, kind: InLevelTool, p: Pos = [0, 0]): TurnResult {
+  const [r, c] = p;
+  const events: MoveEvent[] = [{ type: 'booster', kind, r, c }];
+  if (kind === 'shuffle') {
+    const res = resolveShuffle(b);
+    return { events: [...events, ...res.events], gain: res.gain };
+  }
+  const act: Act = { kind: kind === 'hammer' ? 'hit' : kind === 'arrow' ? 'rocketH' : 'rocketV', r, c, tool: kind };
+  return resolveCascade(b, [act], [], events);
+}
+
 /** Rearranges the board (dead board or shuffle booster) and resolves any matches. */
 export function resolveShuffle(b: Board): TurnResult {
   b.shuffle();
@@ -228,6 +247,7 @@ export class ViewModel {
         break;
       }
       case 'swapBack':
+      case 'booster':
         break;
       case 'pass': {
         const ev = e.ev;

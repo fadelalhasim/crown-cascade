@@ -206,6 +206,60 @@ export class SoundsB {
     e.duck(0.3 + k * 0.08, 0.5 + k * 0.25);
   }
 
+  // ------------------------------------------------------------ boosters (Phase C)
+
+  /**
+   * An in-level booster's activation, each with its own character:
+   * hammer = a whoosh then a wooden-steel clank (on [strike]), arrow = a bow
+   * twang and a high whoosh, cannon = a round boom with a puff, shuffle = a
+   * swirl that climbs the scale.
+   */
+  tool(kind: 'hammer' | 'arrow' | 'cannon' | 'shuffle', pan = 0, strike = 0.2): void {
+    if (!this.e.allow('tool', 0.3)) return;
+    const e = this.e;
+    switch (kind) {
+      case 'hammer':
+        e.noise({ vol: 0.05, freq: 500, to: 1800, q: 1.4, a: 0.05, d: strike * 0.8, r: 0.03, pan, cat: 'special' });
+        e.body(140, { vol: 0.16, delay: strike, cat: 'special' });
+        e.fm(note(step(3)), { ratio: 3.7, index: 2.4, index2: 0.4, vol: 0.05, a: 0.001, d: 0.12, r: 0.12, delay: strike, verb: 0.3, lp: 5000, pan, cat: 'special' });
+        e.noise({ vol: 0.05, freq: 3000, q: 0.8, a: 0.001, d: 0.03, r: 0.02, delay: strike, pan, cat: 'special' });
+        break;
+      case 'arrow':
+        e.pluck(note(step(2)), { vol: 0.09, d: 0.25, r: 0.1, bright: 1.4, verb: 0.2, pan, cat: 'special' });
+        e.voice(note(step(2)) * 0.5, { type: 'triangle', vol: 0.04, a: 0.002, d: 0.12, r: 0.06, from: 1.06, glide: 0.08, pan, cat: 'special' });
+        e.noise({ vol: 0.06, freq: 2500, to: 6000, q: 1.6, a: 0.01, d: 0.16, r: 0.06, delay: 0.08, pan, cat: 'special' });
+        break;
+      case 'cannon':
+        e.noise({ vol: 0.07, freq: 1800, q: 0.6, a: 0.001, d: 0.03, r: 0.02, pan, cat: 'special' });
+        e.voice(70 * vary(0.03), { vol: 0.24, a: 0.002, d: 0.26, r: 0.18, from: 2.2, glide: 0.07, pan, cat: 'special' });
+        e.noise({ filter: 'lowpass', vol: 0.12, freq: 700, to: 80, a: 0.004, d: 0.3, r: 0.18, verb: 0.25, pan, cat: 'special' });
+        break;
+      case 'shuffle':
+        e.noise({ vol: 0.04, freq: 600, to: 3200, q: 2, a: 0.1, d: 0.25, r: 0.1, cat: 'special' });
+        [0, 1, 2, 3, 4, 5, 6].forEach((k, i) =>
+          e.fm(note(step(3 + k)), { ratio: 2, index: 1.1, index2: 0.2, vol: 0.03, a: 0.003, d: 0.08, r: 0.08, delay: i * 0.03, verb: 0.4, lp: 6000, cat: 'special' }),
+        );
+        break;
+    }
+  }
+
+  /** Aiming a booster starts (two rising notes) or is cancelled (falling). */
+  aim(on: boolean): void {
+    if (!this.e.allow('aim', 0.1)) return;
+    const [a, b] = on ? [step(5), step(7)] : [step(7), step(5)];
+    this.e.voice(note(a), { type: 'triangle', vol: 0.04, a: 0.004, d: 0.06, r: 0.04, lp: 3500, cat: 'ui' });
+    this.e.voice(note(b), { type: 'triangle', vol: 0.04, a: 0.004, d: 0.07, r: 0.05, delay: 0.06, lp: 3500, cat: 'ui' });
+  }
+
+  /** A booster appears on the board (pre-level pick or a gift): a small sparkling fanfare. */
+  gift(): void {
+    if (!this.e.allow('gift', 0.5)) return;
+    [0, 2, 4].forEach((k, i) =>
+      this.e.fm(note(step(7 + k)), { ratio: 2, index: 1.2, index2: 0.2, vol: 0.045, a: 0.004, d: 0.14, r: 0.16, delay: i * 0.07, verb: 0.45, lp: 6000, cat: 'reward' }),
+    );
+    this.e.noise({ vol: 0.025, freq: 4000, to: 7000, q: 2, a: 0.04, d: 0.2, r: 0.1, delay: 0.1, cat: 'reward' });
+  }
+
   /** A tile turning into a special. */
   convert(): void {
     if (!this.e.allow('convert', 0.1)) return;

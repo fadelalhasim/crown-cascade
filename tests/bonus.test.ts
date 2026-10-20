@@ -34,7 +34,7 @@ const sfx = new Proxy({}, { get: () => () => {} }) as Sfx;
 
 async function finish(skip: boolean): Promise<{ score: number; shown: number; stars: number }> {
   let stars = -1;
-  const ui: GameUI = { hud() {}, banner() {}, boosterUsed() {}, chest() {}, lose() {}, win: (_g, s) => (stars = s) };
+  const ui: GameUI = { hud() {}, boosterUsed() {}, chest() {}, lose() {}, win: (_g, s) => (stars = s) };
   const g = new Game(getLevel(3), fakeView(skip), sfx, ui, [], new Rng(42));
   // Pretend the goals were just finished with 9 moves left.
   for (const goal of g.board.goals) goal.remaining = 0;

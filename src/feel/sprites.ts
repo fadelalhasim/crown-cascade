@@ -14,6 +14,9 @@ import {
   drawPropeller,
   drawRocket,
   drawSymbol,
+  drawHammer,
+  drawArrow,
+  drawCannonball,
   roundRect,
   type Ctx,
 } from '../art';
@@ -28,6 +31,9 @@ import { settings } from './settings';
  */
 
 export type Sprite = HTMLCanvasElement;
+
+/** The hammer tool's size (cells): its handle end is the swing pivot. */
+export const HAMMER_R = 0.62;
 
 const SPECIAL_INDEX: Record<Special, number> = { none: 1, rocketH: 7, rocketV: 8, bomb: 9, propeller: 10, light: 11 };
 const OBSTACLE_INDEX = { box: 0, chest: 1, ice: 2, grass: 3, carpet: 4, exit: 5 };
@@ -180,6 +186,18 @@ export class Sprites {
           return drawExit(ctx, 0, 0, s);
       }
     }));
+  }
+
+  /** An in-level booster's tool (hammer, arrow, cannonball), centered in a 1.6-cell square. */
+  tool(kind: 'hammer' | 'arrow' | 'cannon'): Sprite {
+    const box = this.cell * 1.6;
+    return this.get(`tool-${kind}`, box, box, (ctx) => {
+      ctx.translate(box / 2, box / 2);
+      const r = this.cell * (kind === 'hammer' ? HAMMER_R : 0.45);
+      if (kind === 'hammer') drawHammer(ctx, r);
+      else if (kind === 'arrow') drawArrow(ctx, r);
+      else drawCannonball(ctx, r);
+    });
   }
 
   /** Particle sprite: a shape in one color, drawn at a fixed base size. */

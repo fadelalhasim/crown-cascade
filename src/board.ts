@@ -90,7 +90,14 @@ export interface Act {
   converted?: Special[];
   /** The booster whose blast set this one off (for drawing chain links). */
   from?: Pos;
+  /** Set by an in-level booster (presentation only: the view draws the tool, not a rocket). */
+  tool?: InLevelTool;
 }
+
+/** In-level boosters that act on the board. */
+export type InLevelTool = 'hammer' | 'arrow' | 'cannon' | 'shuffle';
+/** Pre-level boosters, placed on the board at the start. */
+export type PreBooster = 'rocket' | 'bomb' | 'light';
 
 export interface Group {
   cells: Pos[];
@@ -1020,6 +1027,14 @@ export class Board {
       t.special = kind;
       t.color = -1;
     });
+  }
+
+  /**
+   * Places pre-level boosters, choosing each rocket's direction from the
+   * board's own seeded RNG (so the same seed always gives the same start).
+   */
+  placePreBoosters(kinds: readonly PreBooster[]): void {
+    this.placeBoosters(kinds.map((k): Special => (k === 'rocket' ? (this.rng.next() < 0.5 ? 'rocketH' : 'rocketV') : k)));
   }
 
   /** Turns n random tiles into rockets for the leftover-moves bonus. */

@@ -10,7 +10,7 @@ import { FEEL } from './feel/feelConfig';
 import { Emitters } from './feel/emitters';
 import { Particles, type Emit } from './feel/particles';
 import { settings } from './feel/settings';
-import { Sprites, TILE_BOX } from './feel/sprites';
+import { HAMMER_R, Sprites, TILE_BOX } from './feel/sprites';
 import { TweenManager } from './feel/tween';
 import { ViewModel, type MoveEvent } from './turn';
 
@@ -177,6 +177,9 @@ export class Renderer {
   vm: ViewModel | null = null;
   cell = 40;
   selected: Pos | null = null;
+  /** An in-level booster being aimed: the board dims; [aim] is the cell under the finger. */
+  targeting: 'hammer' | 'arrow' | 'cannon' | null = null;
+  aim: Pos | null = null;
   /** The suggested move ([p, p] for a special to tap); its nudge starts when it is set. */
   get hint(): [Pos, Pos] | null {
     return this.hintMove;
@@ -310,6 +313,8 @@ export class Renderer {
     this.vignetteImg = null;
     this.selected = null;
     this.hint = null;
+    this.targeting = null;
+    this.aim = null;
     this.falling = 0;
     this.fallWaiters = [];
     this.skipping = false;
@@ -742,6 +747,9 @@ export class Renderer {
         await this.wait(0.5);
         break;
       }
+      case 'booster':
+        await this.boosterFx(e.kind, e.r, e.c);
+        break;
       case 'convert': {
         vm.apply(e);
         e.tiles.forEach((t, i) => {
@@ -1296,10 +1304,10 @@ export class Renderer {
     if ((a.consume?.length ?? 0) >= 2) this.comboImpact(comboTier(a.kind), d, a);
     switch (a.kind) {
       case 'rocketH':
-        this.rocket(a.r, a.c, 'h', d);
+        this.rocket(a.r, a.c, 'h', d, true, 1, a.tool === 'arrow' ? 'arrow' : 'rocket');
         return d + line;
       case 'rocketV':
-        this.rocket(a.r, a.c, 'v', d);
+        this.rocket(a.r, a.c, 'v', d, true, 1, a.tool === 'cannon' ? 'cannon' : 'rocket');
         return d + line;
       case 'cross':
         // Two crossing trails from one point.
@@ -1350,11 +1358,18 @@ export class Renderer {
    * line stagger, so tiles break in order as each head passes, with a
    * glowing trail and sparks.
    */
-  private rocket(r: number, c: number, dir: 'h' | 'v', delay: number, loud = true, width = 1): void {
+  private rocket(r: number, c: number, dir: 'h' | 'v', delay: number, loud = true, width = 1, look: 'rocket' | 'arrow' | 'cannon' = 'rocket'): void {
     const b = this.board!;
     const R = FEEL.rocket;
     const len = (dir === 'h' ? b.cols : b.rows) + 1;
-    const sprite = this.sprites.piece(0, dir === 'h' ? 'rocketH' : 'rocketV');
+    // The arrow and cannon boosters fly their own heads (arrows, cannonballs) along the same path.
+    const sprite = look === 'rocket' ? this.sprites.piece(0, dir === 'h' ? 'rocketH' : 'rocketV') : this.sprites.tool(look);
+    const sparkColor = look === 'arrow' ? '#ffe9a0' : look === 'cannon' ? '#d8d0c4' : '#ffb84a';
+    /** Head rotation: rocket sprites are pre-turned for V; the arrow turns to its direction; balls don't. */
+    const turn = (sgn: number) => (look === 'cannon' ? 0 : look === 'rocket' || dir === 'h' ? (sgn < 0 ? Math.PI : 0) : sgn < 0 ? -Math.PI / 2 : Math.PI / 2);
+    const alongX = look === 'arrow' || dir === 'h';
+    /** Tool sprites sit in a 1.6-cell box, rocket sprites in TILE_BOX: draw them at the same on-screen size. */
+    const size = look === 'rocket' ? 1 : (1.6 / TILE_BOX) * (look === 'cannon' ? 0.75 : 1);
     const STEP = LINE_STEP * this.pace;
     const dur = len * STEP + 0.12;
     const heads = [-1, 1];
@@ -1391,7 +1406,7 @@ export class Renderer {
         }
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
-        const w = s * TILE_BOX * 0.62;
+        const w = s * TILE_BOX * 0.62 * size;
         const B = settings.motion === 'B';
         for (const sgn of heads) {
           // Motion blur: fading, stretched copies just behind the head.
@@ -1400,9 +1415,9 @@ export class Renderer {
             for (let g = R.blurCopies; g >= 1; g--) {
               const [gx, gy] = pos(Math.max(0, t - g * R.blurGap), sgn);
               ctx.globalAlpha = 0.28 / g;
-              this.place(ctx, this.center(gx), this.center(gy), sgn < 0 ? Math.PI : 0);
+              this.place(ctx, this.center(gx), this.center(gy), turn(sgn));
               const stretch = 1 + 0.22 * g;
-              if (dir === 'h') ctx.drawImage(sprite, (-w * stretch) / 2, -w / 2, w * stretch, w);
+              if (alongX) ctx.drawImage(sprite, (-w * stretch) / 2, -w / 2, w * stretch, w);
               else ctx.drawImage(sprite, -w / 2, (-w * stretch) / 2, w, w * stretch);
               this.unplace(ctx);
             }
@@ -1411,7 +1426,7 @@ export class Renderer {
           }
           const [hx, hy] = pos(t, sgn);
           // The sprite points along +x for H (+y rotated for V); flip for the back head.
-          this.place(ctx, this.center(hx), this.center(hy), sgn < 0 ? Math.PI : 0);
+          this.place(ctx, this.center(hx), this.center(hy), turn(sgn));
           ctx.drawImage(sprite, -w / 2, -w / 2, w, w);
           this.unplace(ctx);
         }
@@ -1420,7 +1435,8 @@ export class Renderer {
         this.camera.shake(R.shake);
         this.camera.recoil(dir === 'h' ? 0 : 0.04, dir === 'h' ? 0.04 : 0);
         this.emit.flash(c + 0.5, r + 0.5, 1, '#fff2c0', 0.18);
-        if (loud) this.emit.sparks(c + 0.5, r + 0.5, '#ffd27a', 8, 7);
+        if (loud) this.emit.sparks(c + 0.5, r + 0.5, look === 'rocket' ? '#ffd27a' : sparkColor, 8, 7);
+        if (look === 'cannon') this.emit.dust(c + 0.5, r + 0.5, '#e8e0d0', 6, 0.5);
       },
       (p) => {
         const t = p * dur;
@@ -1430,7 +1446,7 @@ export class Renderer {
           const sgn = heads[h];
           const [hx, hy] = pos(t, sgn);
           if (hx < -1 || hy < -1 || hx > b.cols || hy > b.rows) continue;
-          if (sparks) this.emit.sparks(hx + 0.5, hy + 0.5, '#ffb84a', R.trailSparks, 4, dir === 'h' ? -sgn : 0, dir === 'h' ? 0 : -sgn, 1.2);
+          if (sparks) this.emit.sparks(hx + 0.5, hy + 0.5, sparkColor, R.trailSparks, 4, dir === 'h' ? -sgn : 0, dir === 'h' ? 0 : -sgn, 1.2);
           // A quick "zip" each time a head crosses into a new cell.
           const cell = Math.floor(Math.min(len, t / STEP));
           if (cell > zipped[h] && loud && settings.audio === 'B') {
@@ -1940,6 +1956,105 @@ export class Renderer {
   }
 
   /** Hammer: a quick smash with a ring and dust. */
+  /**
+   * An in-level booster's own activation, played before its passes: the
+   * hammer winds up and swings down onto the cell, the arrow is drawn back,
+   * the cannon fires with a puff and a kick, the shuffle lifts every tile.
+   * Returns when the passes should start (the impact lands on the first one).
+   */
+  private async boosterFx(kind: 'hammer' | 'arrow' | 'cannon' | 'shuffle', r: number, c: number): Promise<void> {
+    const T = FEEL.boosters;
+    const reduced = settings.reducedMotion;
+    const pan = this.panOf(c);
+    switch (kind) {
+      case 'hammer': {
+        const swing = reduced ? 0 : T.hammerSwing;
+        this.sfx?.tool('hammer', pan, swing);
+        if (reduced) break;
+        const sprite = this.sprites.tool('hammer');
+        const total = swing + T.hammerLinger;
+        this.addFx(0, total, (ctx, p) => {
+          const t = p * total;
+          const s = this.cell;
+          const box = s * 1.6;
+          // The head (local -y) strikes leftward onto the cell from a pivot to its right.
+          const pivotLen = s * HAMMER_R * 1.6;
+          let ang: number;
+          if (t < swing) {
+            const q = t / swing;
+            ang = q < 0.45 ? 0.35 * ease.quadOut(q / 0.45) : 0.35 - (0.35 + Math.PI / 2) * ease.quadIn((q - 0.45) / 0.55);
+          } else ang = -Math.PI / 2 + 0.12 * Math.sin(Math.min(1, (t - swing) / 0.12) * Math.PI);
+          ctx.globalAlpha = t < swing ? 1 : Math.max(0, 1 - (t - swing) / T.hammerLinger);
+          this.place(ctx, this.center(c) + pivotLen, this.center(r), ang);
+          ctx.drawImage(sprite, -box / 2, -box / 2 - s * HAMMER_R * 0.9, box, box);
+          this.unplace(ctx);
+          ctx.globalAlpha = 1;
+        });
+        await this.wait(swing);
+        break;
+      }
+      case 'arrow':
+      case 'cannon': {
+        const draw = reduced ? 0 : kind === 'arrow' ? T.arrowDraw : T.cannonFire;
+        this.sfx?.tool(kind, pan);
+        if (reduced) break;
+        const sprite = this.sprites.tool(kind);
+        this.addFx(0, draw, (ctx, p) => {
+          const s = this.cell;
+          const w = s * 1.6 * 0.62 * (kind === 'cannon' ? 0.75 : 1);
+          const k = ease.backOut(Math.min(1, p * 1.6));
+          // The arrow is pulled back a little before it flies; the ball swells.
+          const back = kind === 'arrow' ? -0.18 * s * ease.quadOut(p) : 0;
+          ctx.drawImage(sprite, this.center(c) + back - (w * k) / 2, this.center(r) - (w * k) / 2, w * k, w * k);
+        });
+        if (kind === 'cannon') {
+          this.camera.recoil(0, 0.05);
+          this.emit.dust(c + 0.5, r + 0.5, '#e8e0d0', 5, 0.45);
+        }
+        await this.wait(draw);
+        break;
+      }
+      case 'shuffle': {
+        this.sfx?.tool('shuffle');
+        if (reduced) break;
+        for (const v of this.tiles.values()) this.tweens.to(v, 'scale', 1.12, T.shuffleLift, { ease: ease.quadOut });
+        const b = this.board!;
+        this.emit.ring(b.cols / 2, b.rows / 2, Math.max(b.cols, b.rows) * 0.6, '#ffffff', 0.4, 0.5);
+        await this.wait(T.shuffleLift);
+        break;
+      }
+    }
+  }
+
+  /** Aiming a booster: the board dims and the cells it would hit light up under the finger. */
+  private drawTargeting(ctx: Ctx): void {
+    const b = this.board;
+    const kind = this.targeting;
+    if (!b || !kind) return;
+    const s = this.cell;
+    const T = FEEL.boosters;
+    ctx.globalAlpha = T.dim;
+    ctx.fillStyle = '#0a0828';
+    ctx.fillRect(0, 0, b.cols * s, b.rows * s);
+    const aim = this.aim;
+    if (aim) {
+      const [r, c] = aim;
+      const x = kind === 'arrow' ? 0 : c * s;
+      const y = kind === 'cannon' ? 0 : r * s;
+      const w = kind === 'arrow' ? b.cols * s : s;
+      const h = kind === 'cannon' ? b.rows * s : s;
+      ctx.globalAlpha = T.aimAlpha;
+      ctx.fillStyle = '#fff6d0';
+      roundRect(ctx, x + s * 0.04, y + s * 0.04, w - s * 0.08, h - s * 0.08, s * 0.18);
+      ctx.fill();
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = s * 0.06;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
   private hammer(r: number, c: number, delay: number): void {
     this.tweens.delayCall(Math.max(0, delay), () => {
       this.emit.ring(c + 0.5, r + 0.5, 0.9, '#ffffff', 0.25, 0.9);
@@ -2580,6 +2695,8 @@ export class Renderer {
         if (ice > 0) this.drawCell(ctx, this.sprites.obstacle('ice', ice), r, c);
       }
     }
+
+    this.drawTargeting(ctx);
 
     if (hint && !this.playing && settings.reducedMotion) {
       // Reduced motion: the hint is a soft, still outline on its tiles.

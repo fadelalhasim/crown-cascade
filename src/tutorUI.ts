@@ -27,6 +27,9 @@ export class TutorUI {
   private readonly caption: HTMLElement;
   private readonly text: HTMLElement;
   private showTimer = 0;
+  private sayTimer = 0;
+  /** The caption button's action outside tutorials (e.g. cancel aiming). */
+  private saying: (() => void) | null = null;
   /** Where the board was when the spotlight was placed (re-placed if it moves). */
   private boardKey = '';
   private checkIn = 0;
@@ -58,7 +61,12 @@ export class TutorUI {
       this.sfx.click();
       this.next();
     });
-    this.caption.querySelector('button')!.onclick = () => this.skip();
+    this.caption.querySelector('button')!.onclick = () => {
+      if (this.script) return this.skip();
+      const act = this.saying;
+      this.unsay();
+      act?.();
+    };
     window.addEventListener('resize', () => this.layout());
   }
 
@@ -88,6 +96,30 @@ export class TutorUI {
     this.script = null;
     this.step = null;
     this.hide();
+  }
+
+  /**
+   * Shows a caption above the board outside any tutorial: what to tap while
+   * aiming a booster, or a short note. [action] labels the button (null hides
+   * it); [seconds] > 0 hides it again after that long.
+   */
+  say(text: string, action: string | null, seconds = 0, onAction?: () => void): void {
+    if (this.step || this.script) return;
+    window.clearTimeout(this.sayTimer);
+    this.saying = onAction ?? null;
+    this.text.textContent = text;
+    const btn = this.caption.querySelector('button')!;
+    btn.hidden = action === null;
+    btn.textContent = action ?? '';
+    this.caption.classList.remove('hidden');
+    if (seconds > 0) this.sayTimer = window.setTimeout(() => this.unsay(), seconds * 1000);
+  }
+
+  unsay(): void {
+    if (this.step || this.script) return;
+    window.clearTimeout(this.sayTimer);
+    this.saying = null;
+    this.caption.classList.add('hidden');
   }
 
   /** Skip: every queued tutorial counts as seen. */
@@ -149,6 +181,10 @@ export class TutorUI {
     g.lock = step.kind === 'swap' ? { a: step.a, b: step.b } : step.kind === 'tap' ? { a: step.p, b: step.p } : null;
     g.lockAll = step.kind === 'look';
     this.text.textContent = step.caption;
+    const btn = this.caption.querySelector('button')!;
+    btn.hidden = false;
+    btn.textContent = 'تخطي';
+    window.clearTimeout(this.sayTimer);
     this.caption.classList.remove('hidden');
     this.root.classList.toggle('catch', step.kind === 'look');
     this.layout();

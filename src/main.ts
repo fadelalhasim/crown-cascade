@@ -1,5 +1,5 @@
 import './style.css';
-import { goalTotal, type GoalSpec, type LevelDef, type Special } from './board';
+import { goalTotal, type GoalSpec, type LevelDef, type PreBooster } from './board';
 import { Sfx } from './audio';
 import { AREAS, areaDone, areaSvg, currentArea } from './castle';
 import { ECONOMY, IN_LEVEL, PRE_LEVEL, coinsForStars, type BoosterKind } from './economy';
@@ -17,7 +17,7 @@ import { Overlay } from './feel/overlay';
 import { frameStats, initDebug } from './debug';
 import { Rng } from './rng';
 import { TutorUI } from './tutorUI';
-import { COMBO_FROM_LEVEL, COMBO_SCRIPT, findCombo, scriptsFor, tutorialSeed } from './tutorial';
+import { COMBO_FROM_LEVEL, COMBO_SCRIPT, boosterLessons, findCombo, scriptsFor, tutorialSeed, type Script } from './tutorial';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -65,11 +65,11 @@ const BOOSTER_INFO: Record<BoosterKind, { icon: string; name: string; hint: stri
   shuffle: { icon: '🔀', name: 'الخلط', hint: 'يعيد ترتيب القطع على اللوحة' },
 };
 
-/** Pre-level boosters become these board specials. */
-const PRE_SPECIAL: Partial<Record<BoosterKind, () => Special>> = {
-  rocket: () => (Math.random() < 0.5 ? 'rocketH' : 'rocketV'),
-  bomb: () => 'bomb',
-  light: () => 'light',
+/** While aiming an in-level booster, the caption above the board says what to tap. */
+const AIM_CAPTION: Record<string, string> = {
+  hammer: '🔨 اختر قطعة لتحطيمها',
+  arrow: '↔️ اختر صفاً ليمسحه السهم',
+  cannon: '↕️ اختر عموداً ليمسحه المدفع',
 };
 
 const unlocked = (b: BoosterKind) => save.level >= ECONOMY.boosters[b].unlockLevel;
@@ -99,7 +99,6 @@ function show(screen: Screen): void {
   }
   if (screen === 'home') renderHome();
   if (screen === 'map') renderMap();
-  if (screen !== 'play') setTimeout(showTips, 400);
 }
 
 function renderTopbar(): void {
@@ -288,31 +287,6 @@ function goalItem(kind: GoalKind, color: number, count: number, size: number): {
   return { item, count: label };
 }
 
-// ------------------------------------------------------------------ first-time tips
-
-/** Explains each booster once, the first time it is available. */
-function showTips(): void {
-  if (!$('modal').classList.contains('hidden') || game) return;
-  const next = (Object.keys(BOOSTER_INFO) as BoosterKind[]).find((b) => unlocked(b) && !save.seenTips.includes(b));
-  if (!next) return;
-  const info = BOOSTER_INFO[next];
-  openModal(
-    `<div class="big-emoji">${info.icon}</div><h2>معزز جديد: ${info.name}</h2><p class="sub">${info.hint}</p><p class="sub">حصلت على ${save.boosters[next]} مجاناً!</p>`,
-    [
-      {
-        label: 'رائع!',
-        cls: 'green',
-        onClick: () => {
-          save.seenTips.push(next);
-          store(save);
-          onModalClose = showTips; // the next one, if any
-          closeModal();
-        },
-      },
-    ],
-  );
-}
-
 // ------------------------------------------------------------------ settings
 
 const QUALITY_LABEL: Record<string, string> = { auto: 'تلقائي', high: 'عالية', medium: 'متوسطة', low: 'منخفضة' };
@@ -366,7 +340,6 @@ function openSettings(): void {
         case 'tutorials':
           // Every lesson shows again the next time its level or obstacle comes up.
           save.tutorials = [];
-          save.seenTips = [];
           store(save);
           break;
         case 'sound':
@@ -420,7 +393,7 @@ function preLevel(id: number): void {
   const picked = new Set<BoosterKind>();
   const panel = openModal(
     `<h2>المستوى ${def.id}</h2><p class="sub">اجمع الأهداف قبل نفاد الحركات</p><div class="goal-preview"></div>` +
-      `<p class="sub">${def.moves} حركة</p><p class="sub small">معززات قبل البدء</p><div class="pre-boosters"></div>`,
+      `<p class="sub">${def.moves} حركة</p><p class="sub small">معززات قبل البدء</p><div class="pre-boosters"></div><p class="sub small pre-note"></p>`,
     [
       { label: 'العب!', cls: 'green big', onClick: () => (closeModal(), startLevel(def, [...picked])) },
       { label: 'رجوع', cls: 'gray', onClick: closeModal },
@@ -433,7 +406,7 @@ function preLevel(id: number): void {
     const btn = boosterButton(b);
     btn.onclick = () => {
       sfx.click();
-      if (!unlocked(b)) return flashLocked(btn, b);
+      if (!unlocked(b)) return flashLocked(btn, b, panel.querySelector('.pre-note'));
       if (save.boosters[b] <= 0) return buyBooster(b, () => preLevel(id));
       if (picked.has(b)) picked.delete(b);
       else picked.add(b);
@@ -453,12 +426,16 @@ function startLevel(def: LevelDef, boosters: BoosterKind[], seen: readonly strin
   rolledScore = 0;
   $('score').textContent = '0';
   lastMoves = -1;
-  const specials = boosters.map((b) => PRE_SPECIAL[b]!());
-  // Tutorials this level teaches; if one needs a particular first move, a
-  // deterministic seed search finds a board that offers it (level data unchanged).
-  const scripts = scriptsFor(def, seen);
+  // Tutorials this level teaches: obstacle intros, its own lesson, then any
+  // booster unlocking here (a pre-level one arrives as a free gift on the board).
+  const lessons = boosterLessons(def.id, seen, boosters);
+  const scripts: Script[] = [...scriptsFor(def, seen), ...lessons.scripts];
+  const specials = [...(boosters as PreBooster[]), ...lessons.gifts];
+  // If a lesson needs a particular first move, a deterministic seed search
+  // finds a board that offers it (level data unchanged).
   const seed = tutorialSeed(def, scripts, specials);
   const g = (game = new Game(def, renderer, sfx, ui, specials, seed !== null ? new Rng(seed) : undefined));
+  if (specials.length) setTimeout(() => game === g && sfx.gift(), 450);
   if (scripts.length) {
     g.lockAll = true; // until the board has dropped in and the first step shows
     setTimeout(() => {
@@ -662,16 +639,10 @@ const ui: GameUI = {
     });
     updateBoosters();
   },
-  banner(text) {
-    const el = $('banner');
-    el.textContent = text;
-    el.classList.remove('show');
-    void el.offsetWidth;
-    el.classList.add('show');
-  },
   boosterUsed(kind) {
     save.boosters[kind] = Math.max(0, save.boosters[kind] - 1);
     store(save);
+    tutor.unsay();
     updateBoosters();
   },
   goalFx(g, e, before) {
@@ -772,8 +743,11 @@ function paintBooster(btn: HTMLButtonElement): void {
   btn.querySelector('.b-count')!.textContent = !open ? '🔒' : count > 0 ? String(count) : '+';
 }
 
-function flashLocked(btn: HTMLElement, kind: BoosterKind): void {
-  ui.banner(`يُفتح في المستوى ${ECONOMY.boosters[kind].unlockLevel}`);
+/** A locked booster: says when it opens (in the popup's note line, or the caption above the board). */
+function flashLocked(btn: HTMLElement, kind: BoosterKind, note?: Element | null): void {
+  const text = `🔒 يُفتح في المستوى ${ECONOMY.boosters[kind].unlockLevel}`;
+  if (note) note.textContent = text;
+  else tutor.say(text, null, FEEL.ui.noteTime);
   btn.classList.remove('shake');
   void btn.offsetWidth;
   btn.classList.add('shake');
@@ -831,7 +805,16 @@ function onBooster(kind: BoosterKind, btn: HTMLButtonElement): void {
     return;
   }
   g.toggleMode(kind as TargetBooster);
-  if (g.mode) ui.banner(BOOSTER_INFO[kind].hint);
+  sfx.aim(!!g.mode);
+  // The caption says what to tap; its button (or the booster again) cancels.
+  if (g.mode) {
+    tutor.say(AIM_CAPTION[kind], 'إلغاء', 0, () => {
+      if (game !== g || !g.mode) return;
+      g.setMode(null);
+      sfx.aim(false);
+      updateBoosters();
+    });
+  } else tutor.unsay();
   updateBoosters();
 }
 
@@ -1007,7 +990,6 @@ if (abandoned !== null) {
   openModal(`<div class="big-emoji">💔</div><h2>خسرت روحاً</h2><p class="sub">خرجت من المستوى ${abandoned} قبل إنهائه.</p>`, [
     { label: 'حسناً', cls: 'green', onClick: closeModal },
   ]);
-  onModalClose = showTips;
 }
 requestAnimationFrame(loop);
 
