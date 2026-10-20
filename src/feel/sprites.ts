@@ -13,11 +13,13 @@ import {
   drawPiece,
   drawPropeller,
   drawRocket,
+  drawSymbol,
   roundRect,
   type Ctx,
 } from '../art';
 import type { Special } from '../board';
 import type { Shape } from './particles';
+import { settings } from './settings';
 
 /**
  * Offscreen sprite cache. Every tile, obstacle state and particle shape is
@@ -92,11 +94,13 @@ export class Sprites {
    * [shadow] its drop shadow is baked in, so a board tile is one drawImage.
    */
   piece(color: number, special: Special, item = false, shadow = false): Sprite {
-    const idx = (item ? 0 : special === 'none' ? 1 + (((color % 6) + 6) % 6) : SPECIAL_INDEX[special]) + (shadow ? 12 : 0);
+    // Colorblind symbols are separate variants of the plain tiles, built only when the mode is on.
+    const symbol = settings.colorblind && !item && special === 'none';
+    const idx = (item ? 0 : special === 'none' ? 1 + (((color % 6) + 6) % 6) : SPECIAL_INDEX[special]) + (shadow ? 12 : 0) + (symbol ? 24 : 0);
     const hit = this.pieces[idx];
     if (hit) return hit;
     const box = this.cell * (item || special === 'none' ? PLAIN_BOX : TILE_BOX);
-    const key = (item ? 'egg' : special === 'none' ? `p${color}` : special) + (shadow ? 's' : '');
+    const key = (item ? 'egg' : special === 'none' ? `p${color}` : special) + (shadow ? 's' : '') + (symbol ? '-symbol' : '');
     return (this.pieces[idx] = this.get(key, box, box, (ctx) => {
       if (shadow) {
         const s = this.cell;
@@ -110,7 +114,9 @@ export class Sprites {
       if (item) return drawEgg(ctx, r);
       switch (special) {
         case 'none':
-          return drawPiece(ctx, color, r);
+          drawPiece(ctx, color, r);
+          if (symbol) drawSymbol(ctx, color, r);
+          return;
         case 'rocketH':
           return drawRocket(ctx, r);
         case 'rocketV':

@@ -256,7 +256,7 @@ function goalIcon(kind: GoalKind, color: number, size: number): HTMLCanvasElemen
   c.style.width = c.style.height = `${size}px`;
   const ctx = c.getContext('2d')!;
   ctx.scale(dpr, dpr);
-  if (kind === 'color') drawTile(ctx, color, 'none', size / 2, size / 2, size * 1.05, 0);
+  if (kind === 'color') drawTile(ctx, color, 'none', size / 2, size / 2, size * 1.05, 0, false, settings.colorblind);
   else if (kind === 'box') drawBox(ctx, 0, 0, size, 1);
   else if (kind === 'grass') drawGrass(ctx, 0, 0, size);
   else if (kind === 'carpet') drawCarpet(ctx, 0, 0, size);
@@ -313,6 +313,7 @@ function openSettings(): void {
       row('جودة المؤثرات', QUALITY_LABEL[settings.quality] + (settings.quality === 'auto' ? ` (${QUALITY_LABEL[settings.tier]})` : ''), 'quality') +
       row('تقليل الحركة', settings.reduceMotion ? 'مفعّل' : 'متوقف', 'motion') +
       row('الاهتزاز', settings.vibration ? 'مفعّل' : 'متوقف', 'vibration') +
+      row('رموز الألوان (لعمى الألوان)', settings.colorblind ? 'مفعّل' : 'متوقف', 'colorblind') +
       row('الصوت', save.muted ? 'مكتوم' : 'مفعّل', 'sound') +
       volume('الموسيقى', 'music') +
       volume('المؤثرات الصوتية', 'sfx') +
@@ -342,6 +343,9 @@ function openSettings(): void {
         case 'vibration':
           settings.vibration = !settings.vibration;
           if (settings.vibration) settings.vibrate(30);
+          break;
+        case 'colorblind':
+          settings.colorblind = !settings.colorblind;
           break;
         case 'sound':
           save.muted = sfx.muted = !save.muted;

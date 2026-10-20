@@ -128,3 +128,34 @@ describe('a calm board: nothing shines at rest', () => {
     settings.quality = 'auto';
   });
 });
+
+describe('readability: colorblind symbols', () => {
+  it('the colorblind setting persists under the settings key', () => {
+    store.clear();
+    settings.colorblind = true;
+    settings.save();
+    settings.colorblind = false;
+    settings.load();
+    expect(settings.colorblind).toBe(true);
+    // Old settings without the key keep the default (off).
+    store.set('crown-cascade-settings-v1', JSON.stringify({ quality: 'auto' }));
+    settings.colorblind = false;
+    settings.load();
+    expect(settings.colorblind).toBe(false);
+  });
+
+  it('symbol variants are built into the sprite cache only when the mode is on', () => {
+    settings.colorblind = false;
+    const off = idleView();
+    for (let k = 0; k < 5; k++) off.frame(1 / 60);
+    expect(off.sprites.keys().some((k) => k.includes('symbol'))).toBe(false);
+    settings.colorblind = true;
+    const on = idleView();
+    for (let k = 0; k < 5; k++) on.frame(1 / 60);
+    const symbols = on.sprites.keys().filter((k) => k.includes('symbol'));
+    // One variant per plain tile type (with and/or without the baked shadow); never for specials or the egg.
+    expect(new Set(symbols.map((k) => k.replace(/s?-symbol$/, ''))).size).toBe(6);
+    for (const k of symbols) expect(k).toMatch(/^p\d/);
+    settings.colorblind = false;
+  });
+});

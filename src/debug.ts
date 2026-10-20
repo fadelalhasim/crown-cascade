@@ -211,6 +211,31 @@ export function initDebug(d: DebugDeps): void {
     const paint = () => (b.textContent = `${key}: ${settings.feature[key] ? 'on' : 'off'}`);
     paint();
   }
+  // ---------------------------------------------------------------- vision check
+  // Simulated color vision (common approximation matrices) over the whole app.
+  const VISION: Record<string, string> = {
+    protanopia: '0.567 0.433 0 0 0  0.558 0.442 0 0 0  0 0.242 0.758 0 0  0 0 0 1 0',
+    deuteranopia: '0.625 0.375 0 0 0  0.7 0.3 0 0 0  0 0.3 0.7 0 0  0 0 0 1 0',
+    tritanopia: '0.95 0.05 0 0 0  0 0.433 0.567 0 0  0 0.475 0.525 0 0  0 0 0 1 0',
+  };
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '0');
+  svg.setAttribute('height', '0');
+  svg.style.position = 'absolute';
+  svg.innerHTML = Object.entries(VISION)
+    .map(([id, m]) => `<filter id="cv-${id}"><feColorMatrix type="matrix" values="${m}"/></filter>`)
+    .join('');
+  document.body.append(svg);
+  const vision = section('Vision check (whole app)');
+  const app = document.getElementById('app')!;
+  button(vision, 'normal', () => (app.style.filter = ''));
+  button(vision, 'grayscale', () => (app.style.filter = 'grayscale(1)'));
+  for (const id of Object.keys(VISION)) button(vision, id, () => (app.style.filter = `url(#cv-${id})`));
+  button(vision, 'symbols on/off', () => {
+    settings.colorblind = !settings.colorblind;
+    settings.save();
+  });
+
   const q = section('Quality');
   for (const tier of ['auto', 'high', 'medium', 'low'] as const) {
     button(q, tier, () => {

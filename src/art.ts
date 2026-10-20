@@ -63,13 +63,12 @@ export const SHAPES: ((ctx: Ctx, r: number) => void)[] = [
     }
     ctx.closePath();
   },
-  // gem
+  // gem: a kite-cut crystal (pointed at both ends, so in grayscale it never reads like the heart)
   (ctx, r) => {
-    ctx.moveTo(-r * 0.55, -r * 0.8);
-    ctx.lineTo(r * 0.55, -r * 0.8);
-    ctx.lineTo(r * 0.95, -r * 0.15);
-    ctx.lineTo(0, r * 0.95);
-    ctx.lineTo(-r * 0.95, -r * 0.15);
+    ctx.moveTo(0, -r);
+    ctx.lineTo(r * 0.8, -r * 0.25);
+    ctx.lineTo(0, r);
+    ctx.lineTo(-r * 0.8, -r * 0.25);
     ctx.closePath();
   },
   // flower
@@ -112,13 +111,13 @@ export function drawPiece(ctx: Ctx, color: number, r: number): void {
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
     ctx.lineWidth = r * 0.06;
     ctx.beginPath();
-    ctx.moveTo(-r * 0.95, -r * 0.15);
-    ctx.lineTo(r * 0.95, -r * 0.15);
-    ctx.moveTo(-r * 0.3, -r * 0.8);
-    ctx.lineTo(-r * 0.4, -r * 0.15);
-    ctx.lineTo(0, r * 0.95);
-    ctx.lineTo(r * 0.4, -r * 0.15);
-    ctx.lineTo(r * 0.3, -r * 0.8);
+    ctx.moveTo(-r * 0.8, -r * 0.25);
+    ctx.lineTo(r * 0.8, -r * 0.25);
+    ctx.moveTo(0, -r);
+    ctx.lineTo(-r * 0.3, -r * 0.25);
+    ctx.lineTo(0, r);
+    ctx.lineTo(r * 0.3, -r * 0.25);
+    ctx.lineTo(0, -r);
     ctx.stroke();
   } else if (color % SHAPES.length === 5) {
     ctx.beginPath();
@@ -134,6 +133,53 @@ export function drawPiece(ctx: Ctx, color: number, r: number): void {
   ctx.beginPath();
   ctx.ellipse(-r * 0.32, -r * 0.4, r * 0.26, r * 0.13, -0.6, 0, Math.PI * 2);
   ctx.fill();
+}
+
+/**
+ * Colorblind mode: a clear inner symbol per tile type (circle, triangle,
+ * square, plus, cross, bar), white with a dark outline so it reads on any
+ * body color. Baked into the sprite cache, so it costs nothing per frame.
+ */
+export function drawSymbol(ctx: Ctx, color: number, r: number): void {
+  const k = ((color % 6) + 6) % 6;
+  const s = r * 0.26;
+  const y = k === 0 ? -r * 0.05 : k === 1 ? r * 0.25 : k === 3 ? r * 0.1 : k === 4 ? -r * 0.2 : 0;
+  ctx.save();
+  ctx.translate(0, y);
+  ctx.beginPath();
+  switch (k) {
+    case 0:
+      ctx.arc(0, 0, s, 0, Math.PI * 2);
+      break;
+    case 1:
+      ctx.moveTo(0, -s * 1.1);
+      ctx.lineTo(s * 1.05, s * 0.75);
+      ctx.lineTo(-s * 1.05, s * 0.75);
+      ctx.closePath();
+      break;
+    case 2:
+      ctx.rect(-s * 0.85, -s * 0.85, s * 1.7, s * 1.7);
+      break;
+    case 3:
+      ctx.rect(-s * 0.32, -s, s * 0.64, s * 2);
+      ctx.rect(-s, -s * 0.32, s * 2, s * 0.64);
+      break;
+    case 4:
+      ctx.rotate(Math.PI / 4);
+      ctx.rect(-s * 0.3, -s * 1.05, s * 0.6, s * 2.1);
+      ctx.rect(-s * 1.05, -s * 0.3, s * 2.1, s * 0.6);
+      break;
+    case 5:
+      ctx.rect(-s * 1.05, -s * 0.36, s * 2.1, s * 0.72);
+      break;
+  }
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = r * 0.12;
+  ctx.strokeStyle = 'rgba(20, 16, 40, 0.9)';
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.fill('nonzero');
+  ctx.restore();
 }
 
 export function drawRocket(ctx: Ctx, r: number): void {
@@ -433,6 +479,7 @@ export function drawTile(
   size: number,
   time: number,
   item = false,
+  symbols = false,
 ): void {
   const r = size * 0.4;
   ctx.save();
@@ -449,6 +496,7 @@ export function drawTile(
   switch (special) {
     case 'none':
       drawPiece(ctx, color, r);
+      if (symbols) drawSymbol(ctx, color, r);
       break;
     case 'rocketV':
       ctx.rotate(Math.PI / 2);

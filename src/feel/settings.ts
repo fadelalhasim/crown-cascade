@@ -19,6 +19,7 @@ interface Stored {
   preset: MotionPreset;
   motion: Phase;
   audio: Phase;
+  colorblind: boolean;
 }
 
 const KEY = 'crown-cascade-settings-v1';
@@ -62,6 +63,8 @@ class Settings {
   /** A/B comparison switches. */
   motion: Phase = 'B';
   audio: Phase = 'B';
+  /** Colorblind mode: a clear inner symbol on each tile type. */
+  colorblind = false;
   /** Debug A/B for idle motion only: 'C' = calm (Phase C), 'B' = Phase B's livelier idle. Not saved. */
   idleMotion: 'B' | 'C' = 'C';
   /** Debug toggles to compare with and without each feel feature. */
@@ -105,6 +108,7 @@ class Settings {
       if (s.preset === 'snappy' || s.preset === 'balanced' || s.preset === 'bouncy') this.preset = s.preset;
       if (s.motion === 'A' || s.motion === 'B') this.motion = s.motion;
       if (s.audio === 'A' || s.audio === 'B') this.audio = s.audio;
+      if (typeof s.colorblind === 'boolean') this.colorblind = s.colorblind;
     } catch {
       /* unreadable settings: keep the defaults */
     }
@@ -120,6 +124,7 @@ class Settings {
       preset: this.preset,
       motion: this.motion,
       audio: this.audio,
+      colorblind: this.colorblind,
     };
     try {
       localStorage.setItem(KEY, JSON.stringify(s));
