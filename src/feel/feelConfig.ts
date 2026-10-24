@@ -81,6 +81,9 @@ export const FEEL = {
     dragFollow: 0.25,
     /** Drag distance that commits a swap (cells). */
     dragCommit: 0.35,
+    /** ...but never less / more than this physical distance (mm), whatever the screen density. */
+    dragMinMm: 2.5,
+    dragMaxMm: 7,
     /** Release back to rest. */
     releaseTime: 0.12,
   },

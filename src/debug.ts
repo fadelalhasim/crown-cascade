@@ -532,6 +532,7 @@ export function initDebug(d: DebugDeps): void {
       },
       seconds: +((performance.now() - started) / 1000).toFixed(1),
       sections: perf.report(),
+      touch: perf.touchLatency(),
     };
     console.info('[bench]', JSON.stringify(report));
     return report;
@@ -572,7 +573,11 @@ export function initDebug(d: DebugDeps): void {
       `${s.fps} fps @${hz}Hz  p50 ${s.p50} p95 ${s.p95} p99 ${s.p99} worst ${s.worst}ms  drop ${s.dropped}\n` +
       `work p50 ${s.work50} p99 ${s.work99}ms  dpr ${devicePixelRatio.toFixed(2)}  board ${board.width}x${board.height}  fx ${fx.width}x${fx.height}\n` +
       `particles ${r.particles.count}  tweens ${r.tweens.count}  voices ${d.sfx.activeVoices}  tier ${settings.tier}` +
-      (mem ? `  heap ${(mem.usedJSHeapSize / 1048576).toFixed(1)}MB` : '');
+      (mem ? `  heap ${(mem.usedJSHeapSize / 1048576).toFixed(1)}MB` : '') +
+      (() => {
+        const t = perf.touchLatency();
+        return t.n ? `\ntouch→frame p50 ${t.p50} worst ${t.worst}ms (n=${t.n})` : '';
+      })();
   }, 250);
   if (new URLSearchParams(location.search).has('perf')) {
     perfOverlay(true);

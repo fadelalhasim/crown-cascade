@@ -36,6 +36,23 @@ export class PerfMonitor {
   private current: { gap: Float32Array; work: Float32Array; n: number } | null = null;
   /** Detected display refresh rate (Hz), from the fastest steady frames seen. */
   refreshHz = 60;
+  /** Touch latency samples: pointer event → the frame that draws the response (ms). */
+  private readonly touches = new Float32Array(64);
+  private touchN = 0;
+
+  touch(ms: number): void {
+    if (!(ms >= 0) || ms > 500) return;
+    this.touches[this.touchN % 64] = ms;
+    this.touchN++;
+  }
+
+  /** Median and worst touch latency over the last 64 touches (ms). */
+  touchLatency(): { n: number; p50: number; worst: number } {
+    const n = Math.min(64, this.touchN);
+    if (!n) return { n: 0, p50: 0, worst: 0 };
+    const a = Float32Array.from(this.touches.subarray(0, n)).sort();
+    return { n, p50: +a[Math.floor(n / 2)].toFixed(1), worst: +a[n - 1].toFixed(1) };
+  }
 
   /** One frame: [gapMs] since the last frame, [workMs] spent in the game loop. */
   push(gapMs: number, workMs: number): void {

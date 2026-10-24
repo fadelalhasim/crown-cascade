@@ -1202,38 +1202,57 @@ function openTasks(): void {
 
 // ------------------------------------------------------------------ input
 
-let press: { cell: [number, number]; x: number; y: number; swiped: boolean } | null = null;
+let press: { id: number; cell: [number, number]; x: number; y: number; swiped: boolean } | null = null;
+/** CSS px per millimetre (CSS defines 96 px per inch). */
+const MM = 96 / 25.4;
+/** Swipe distance that commits a swap: a share of a cell, kept between comfortable physical limits. */
+const dragCommit = () => Math.min(FEEL.touch.dragMaxMm * MM, Math.max(FEEL.touch.dragMinMm * MM, renderer.cell * FEEL.touch.dragCommit));
 
 canvas.addEventListener('pointerdown', (e) => {
+  // One finger at a time: a second finger is ignored until the first lifts.
+  if (press && press.id !== e.pointerId) return;
+  if (!e.isPrimary && e.pointerType === 'touch') return;
   const cell = renderer.cellAt(e.clientX, e.clientY);
   if (!cell || !game) return;
-  press = { cell, x: e.clientX, y: e.clientY, swiped: false };
+  press = { id: e.pointerId, cell, x: e.clientX, y: e.clientY, swiped: false };
   canvas.setPointerCapture(e.pointerId);
+  touchAt = e.timeStamp;
   game.onPress(cell);
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (!press || press.swiped || !game) return;
+  if (!press || press.id !== e.pointerId || press.swiped || !game) return;
   const dx = e.clientX - press.x;
   const dy = e.clientY - press.y;
   game.onDrag(dx / renderer.cell, dy / renderer.cell);
-  if (Math.max(Math.abs(dx), Math.abs(dy)) < renderer.cell * FEEL.touch.dragCommit) return;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < dragCommit()) return;
   press.swiped = true;
   const [r, c] = press.cell;
   const to: [number, number] = Math.abs(dx) > Math.abs(dy) ? [r, c + Math.sign(dx)] : [r + Math.sign(dy), c];
   game.onSwipe(press.cell, to);
 });
 
-const endPress = () => {
+const endPress = (e: PointerEvent) => {
+  if (press && press.id !== e.pointerId) return;
   game?.onRelease();
   if (press && !press.swiped && game) game.onTap(press.cell);
   press = null;
 };
 canvas.addEventListener('pointerup', endPress);
-canvas.addEventListener('pointercancel', () => {
+const cancelPress = (e: PointerEvent) => {
+  if (press && press.id !== e.pointerId) return;
   game?.onRelease();
   press = null;
+};
+canvas.addEventListener('pointercancel', cancelPress);
+canvas.addEventListener('lostpointercapture', cancelPress);
+// No long-press menu anywhere except where text can be copied.
+document.addEventListener('contextmenu', (e) => {
+  if (!(e.target as HTMLElement).closest('textarea, input')) e.preventDefault();
 });
+
+/** Touch latency probe: pointer event time → the next frame (which draws the press). */
+let touchAt = 0;
 
 document.addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
 document.addEventListener('click', (e) => {
@@ -1312,6 +1331,10 @@ function loop(time: number): void {
   const t0 = performance.now();
   const real = (time - last) / 1000;
   last = time;
+  if (touchAt) {
+    perf.touch(time - touchAt);
+    touchAt = 0;
+  }
   frameStats.push(real);
   if (game) {
     const dt = renderer.frame(real);
