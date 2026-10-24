@@ -1,0 +1,65 @@
+# Device workflow (Android phone over USB)
+
+**Tools:**
+- adb from the Android SDK that Flutter uses: `E:\AndroidSdk\platform-tools\adb.exe`. In PowerShell, set `$adb = 'E:\AndroidSdk\platform-tools\adb.exe'` once per terminal.
+- Windows PowerShell can't run npm's `.ps1` scripts, so use `npm.cmd` / `npx.cmd`.
+
+## 1. One-time phone setup (Redmi / MIUI)
+1. **Settings → About phone →** tap **MIUI version** 7 times.
+2. **Settings → Additional settings → Developer options:** turn on **USB debugging**. For the APK step also turn on **Install via USB**; MIUI may ask you to sign in to a Mi account.
+3. Plug in the cable, choose **File transfer**, and accept **"Allow USB debugging?"** (tick "Always allow").
+4. Check the connection:
+
+```powershell
+& $adb devices -l      # → <serial>  device  model:M2012K10C
+```
+
+`unauthorized` means the prompt is still waiting on the phone.
+
+## 2. Run the release build on the phone (Chrome / installed web app)
+
+```powershell
+cd "E:\Projects\Royal match clone"
+npm.cmd run build
+npx.cmd vite preview --port 4173 --strictPort --host 127.0.0.1
+# in a second terminal:
+& $adb reverse tcp:4173 tcp:4173
+& $adb shell am start -a android.intent.action.VIEW -d "http://localhost:4173/" com.android.chrome
+```
+
+`--host 127.0.0.1` is required: `adb reverse` connects to IPv4, and Vite would otherwise listen only on `::1`.
+
+Add `?perf` for the performance overlay, or `?debug` for the debug menu.
+
+## 3. Remote debugging from desktop Chrome
+1. With the phone connected and the game open on it, open **`chrome://inspect/#devices`** in desktop Chrome.
+2. Under the phone (M2012K10C) find the `localhost:4173` tab and click **inspect**.
+3. What you can do from there:
+   - **Console:** errors, plus `__cc` in dev builds. In the preview build use the debug menu (`?debug`) or the `?perf` report, which is also printed to the console.
+   - **Screencast:** the phone screen mirrored, and clickable.
+   - **Performance panel:** see below.
+
+## 4. Capture a performance trace from the phone
+1. In the inspector, open **Performance**, tick **Screenshots**, and press **Record**.
+2. Play (or run the benchmark from `?perf`) for 10–20 s, then press **Stop**.
+3. Save the profile (⬇) as `trace-<date>.json` (don't commit it).
+4. For the frame timeline, read **Frames**. Long tasks show as red triangles.
+
+## 5. Save safety
+- The browser tab, the installed web app and the APK each keep their **own** save.
+- Before any experiment: **Settings ⚙️ → نقل التقدّم (Move progress) → نسخ (Copy)**, then keep the code somewhere safe. To restore it: **استعادة التقدّم (Restore progress)** → paste → check → confirm.
+- From a debug session you can also use the debug menu → "Save (progress code)", or `__cc.save.exportCode()` / `__cc.save.importCode(code)` in a dev build.
+
+## 6. APK (Phase D Steps 8–10)
+Commands are added here once the APK setup is approved.
+
+---
+
+## بالعربي (مختصر)
+1. **مرة وحدة:** فعّل "تصحيح USB"، ووافق على "السماح" لما تشبك الجوال.
+2. **لتشغيل اللعبة عالجوال:**
+   - شغّل `npm.cmd run build`، وبعده `npx.cmd vite preview --port 4173 --strictPort --host 127.0.0.1`.
+   - بالتيرمينال الثاني شغّل `& $adb reverse tcp:4173 tcp:4173`.
+   - افتح `http://localhost:4173` بكروم عالجوال.
+3. **لتشوف شو بيصير جوّا الجوال:** افتح `chrome://inspect` بكروم عاللابتوب واضغط **inspect**.
+4. **قبل أي تجربة خذ نسخة من تقدّمك:** الإعدادات ⚙️ ← "نقل التقدّم" ← نسخ، واحفظ الرمز. كل نسخة من اللعبة (المتصفح، التطبيق المثبّت، الـAPK) إلها حفظ منفصل.

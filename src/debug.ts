@@ -18,6 +18,9 @@ export interface DebugDeps {
   /** Starts a level from a definition (no lives, no save). */
   startSandbox(def: LevelDef, rng: Rng): Game;
   game(): Game | null;
+  /** The save's progress code, and applying one (validated; returns a summary or an error). */
+  exportProgress(): string;
+  importProgress(code: string): unknown;
   /** Starts a real level with every tutorial it has, as if never seen. */
   playLevel(id: number): void;
 }
@@ -342,6 +345,18 @@ export function initDebug(d: DebugDeps): void {
     paintPresets();
   });
   io.append(box);
+
+  // ---------------------------------------------------------------- save
+  const sv = section('Save (progress code)');
+  const codeBox = document.createElement('textarea');
+  codeBox.className = 'debug-code';
+  codeBox.rows = 3;
+  button(sv, 'Export', () => (codeBox.value = d.exportProgress()));
+  button(sv, 'Import (replaces!)', () => {
+    if (!codeBox.value.trim() || !confirm('Replace the current save with this code?')) return;
+    codeBox.value = JSON.stringify(d.importProgress(codeBox.value));
+  });
+  sv.append(codeBox);
 
   // ---------------------------------------------------------------- A/B
   const ab = section('A/B compare (Phase A vs Phase B)');

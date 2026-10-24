@@ -7,7 +7,7 @@ import { Game, type GameUI, type TargetBooster } from './game';
 import { getLevel } from './levels';
 import { fillLives, formatCountdown, lives, loseLife, nextLifeIn } from './lives';
 import { Renderer, drawBox, drawCarpet, drawGrass, drawTile } from './render';
-import { load, starsAvailable, store } from './save';
+import { load, starsAvailable, store, type SaveData } from './save';
 import { settings } from './feel/settings';
 import { applyPreset } from './feel/tuning';
 import { Spring } from './feel/spring';
@@ -18,6 +18,7 @@ import { frameStats, initDebug } from './debug';
 import { Rng } from './rng';
 import { TutorUI } from './tutorUI';
 import { roadPath, type Pt } from './mapRoad';
+import { IMPORT_ERRORS, exportProgress, importProgress } from './progressCode';
 import { COMBO_FROM_LEVEL, COMBO_SCRIPT, boosterLessons, findCombo, scriptsFor, tutorialSeed, type Script } from './tutorial';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -439,6 +440,8 @@ function openSettings(): void {
       row('رموز الألوان (لعمى الألوان)', settings.colorblind ? 'مفعّل' : 'متوقف', 'colorblind') +
       row('الصوت', save.muted ? 'مكتوم' : 'مفعّل', 'sound') +
       row('الدروس التعليمية', save.tutorials.length ? 'أعِد عرضها' : 'جاهزة', 'tutorials') +
+      row('نقل التقدّم', 'نسخ الرمز', 'export') +
+      row('استعادة التقدّم', 'لصق رمز', 'import') +
       volume('الموسيقى', 'music') +
       volume('المؤثرات الصوتية', 'sfx') +
       '</ul>',
@@ -471,6 +474,10 @@ function openSettings(): void {
         case 'colorblind':
           settings.colorblind = !settings.colorblind;
           break;
+        case 'export':
+          return openExport();
+        case 'import':
+          return openImport();
         case 'tutorials':
           // Every lesson shows again the next time its level or obstacle comes up.
           save.tutorials = [];
@@ -488,6 +495,99 @@ function openSettings(): void {
     };
   });
 }
+
+// ------------------------------------------------------------------ progress codes
+
+/** Shows the progress code to copy (for moving progress between the browser, the installed app and the APK). */
+function openExport(): void {
+  const code = exportProgress(save);
+  const panel = openModal(
+    '<h2>نقل التقدّم</h2><p class="sub small">انسخ هذا الرمز والصقه في "استعادة التقدّم" بالنسخة الثانية من اللعبة.</p>' +
+      '<textarea class="code-box" readonly rows="4"></textarea><p class="sub small code-note"></p>',
+    [
+      {
+        label: 'نسخ',
+        cls: 'green',
+        onClick: () => {
+          const box = panel.querySelector('textarea')!;
+          box.select();
+          const note = panel.querySelector('.code-note')!;
+          void (navigator.clipboard?.writeText(code) ?? Promise.reject())
+            .then(() => (note.textContent = 'تم النسخ ✓'))
+            .catch(() => (note.textContent = document.execCommand?.('copy') ? 'تم النسخ ✓' : 'اضغط مطوّلاً على الرمز وانسخه'));
+        },
+      },
+      { label: 'إغلاق', cls: 'gray', onClick: closeModal },
+    ],
+  );
+  (panel.querySelector('textarea') as HTMLTextAreaElement).value = code;
+}
+
+/** Pastes a progress code: validates it, shows what it holds, and asks before replacing anything. */
+function openImport(): void {
+  const panel = openModal(
+    '<h2>استعادة التقدّم</h2><p class="sub small">الصق رمز التقدّم هنا.</p><textarea class="code-box" rows="4" dir="ltr"></textarea><p class="sub small code-note"></p>',
+    [
+      {
+        label: 'تحقّق',
+        cls: 'green',
+        onClick: () => {
+          const code = (panel.querySelector('textarea') as HTMLTextAreaElement).value;
+          const r = importProgress(code);
+          const note = panel.querySelector('.code-note')!;
+          if (!r.ok) {
+            note.textContent = IMPORT_ERRORS[r.error];
+            note.classList.add('need');
+            return;
+          }
+          confirmImport(r.data, r.summary);
+        },
+      },
+      { label: 'إلغاء', cls: 'gray', onClick: closeModal },
+    ],
+  );
+}
+
+function confirmImport(data: SaveData, s: { level: number; stars: number; coins: number }): void {
+  openModal(
+    `<h2>استبدال التقدّم؟</h2><p class="sub">الرمز فيه: المستوى ${s.level} · ⭐ ${s.stars} · 🪙 ${s.coins}</p>` +
+      `<p class="sub small">تقدّمك الحالي هنا (المستوى ${save.level} · 🪙 ${save.coins}) رح ينحذف.</p>`,
+    [
+      {
+        label: 'استبدال',
+        cls: 'red',
+        onClick: () => {
+          applyProgress(data);
+          closeModal();
+          show('home');
+        },
+      },
+      { label: 'إلغاء', cls: 'gray', onClick: closeModal },
+    ],
+  );
+}
+
+/** Replaces the whole save with imported progress (already validated). */
+function applyProgress(data: SaveData): void {
+  for (const k of Object.keys(save) as (keyof SaveData)[]) delete (save as Partial<SaveData>)[k];
+  Object.assign(save, data);
+  sfx.muted = save.muted;
+  store(save);
+  renderTopbar();
+}
+
+// Console / debug access: __cc.save.exportCode() and __cc.save.importCode(code) (not saved with the data).
+Object.defineProperties(save, {
+  exportCode: { value: () => exportProgress(save), enumerable: false },
+  importCode: {
+    value: (code: string) => {
+      const r = importProgress(code);
+      if (r.ok) applyProgress(r.data);
+      return r.ok ? r.summary : r.error;
+    },
+    enumerable: false,
+  },
+});
 
 // ------------------------------------------------------------------ lives
 
@@ -1222,6 +1322,13 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
     renderer,
     sfx,
     game: () => game,
+    exportProgress: () => exportProgress(save),
+    importProgress(code: string) {
+      const r = importProgress(code);
+      if (!r.ok) return r.error;
+      applyProgress(r.data);
+      return r.summary;
+    },
     playLevel(id: number) {
       // Starts a level with all its tutorials, as if never seen (no life, booster or save change).
       if (game) game.disposed = true;
