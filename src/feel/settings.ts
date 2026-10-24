@@ -175,9 +175,16 @@ class Settings {
     }
   }
 
-  /** Short haptic pattern, if allowed. */
+  /** When the last vibration (plus a short gap) finishes, so patterns never pile up on the motor. */
+  private buzzUntil = 0;
+
+  /** Short haptic pattern, if allowed (rate-limited: a new one waits until the last has played). */
   vibrate(pattern: number | number[]): void {
     if (!this.vibration) return;
+    const now = typeof performance === 'undefined' ? Date.now() : performance.now();
+    if (now < this.buzzUntil) return;
+    const length = typeof pattern === 'number' ? pattern : pattern.reduce((a, b) => a + b, 0);
+    this.buzzUntil = now + length + FEEL.haptics.minGap;
     // Browsers refuse (and log an error) before the first tap.
     const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
     if (ua && !ua.hasBeenActive) return;

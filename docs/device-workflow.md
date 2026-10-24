@@ -50,7 +50,14 @@ Add `?perf` for the performance overlay, or `?debug` for the debug menu.
 - Before any experiment: **Settings ⚙️ → نقل التقدّم (Move progress) → نسخ (Copy)**, then keep the code somewhere safe. To restore it: **استعادة التقدّم (Restore progress)** → paste → check → confirm.
 - From a debug session you can also use the debug menu → "Save (progress code)", or `__cc.save.exportCode()` / `__cc.save.importCode(code)` in a dev build.
 
-## 6. APK (Phase D Steps 8–10)
+## 6. Manual offline test (installed web app)
+1. With the cable connected and the preview running, open the game once, install it (Chrome ⋮ → Install app), open the installed app once, and wait a few seconds so it stores its files.
+2. Fully close the app (swipe it away from recent apps).
+3. Turn on **airplane mode** and unplug the cable.
+4. Open the app from its icon. **Expected:** the home screen appears, and levels play with sound. On a first-ever offline launch the Lalezar font may be replaced by the Arabic system font in bold.
+5. **Update check:** build a new version, open the app with the cable connected. **Expected:** a small notice at the bottom says an update is ready. The update applies on the next launch, never in the middle of a level.
+
+## 7. APK (Phase D Steps 8–10)
 Commands are added here once the APK setup is approved.
 
 ---

@@ -20,7 +20,8 @@ export class VoiceLimiter {
 
   constructor(
     private readonly rules: Record<string, VoiceRule> = {},
-    readonly maxVoices = 28,
+    /** Simultaneous voices allowed (lowered on the low quality tier). */
+    public maxVoices = 28,
   ) {}
 
   /** Voices still sounding at time [now] (for the debug overlay). */

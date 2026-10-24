@@ -917,18 +917,13 @@ const ui: GameUI = {
   blocked() {
     tutor.blocked();
   },
+  commitWin(g, stars) {
+    commitWin(g, stars);
+  },
   win(g, stars) {
     if (g !== game) return;
     tutor.stop();
-    const id = g.def.id;
-    const best = save.levelStars[id] ?? 0;
-    save.levelStars[id] = Math.max(best, stars);
-    const unlocked = id === save.level;
-    if (unlocked) save.level++;
-    const coins = coinsForStars(stars);
-    save.coins += coins;
-    save.activeLevel = null;
-    store(save);
+    const { id, best, unlocked, coins } = commitWin(g, stars);
     const starRow = [1, 2, 3].map((i) => `<i class="${i <= stars ? 'on' : ''}" style="--i: ${i - 1}">★</i>`).join('');
     const gained = Math.max(0, stars - best);
     const panel = openModal(
@@ -959,6 +954,27 @@ const ui: GameUI = {
     outOfMoves(g);
   },
 };
+
+/** What a win changed, kept per game so it is written exactly once. */
+const wins = new WeakMap<Game, { id: number; best: number; unlocked: boolean; coins: number }>();
+
+/** Writes a win to the save (stars, next level, coins) once, as soon as it is decided. */
+function commitWin(g: Game, stars: number): { id: number; best: number; unlocked: boolean; coins: number } {
+  const done = wins.get(g);
+  if (done) return done;
+  const id = g.def.id;
+  const best = save.levelStars[id] ?? 0;
+  save.levelStars[id] = Math.max(best, stars);
+  const unlocked = id === save.level;
+  if (unlocked) save.level++;
+  const coins = coinsForStars(stars);
+  save.coins += coins;
+  save.activeLevel = null;
+  store(save);
+  const r = { id, best, unlocked, coins };
+  wins.set(g, r);
+  return r;
+}
 
 /**
  * Out of moves with goals left: a short "almost!" beat (the board calms and
@@ -1306,7 +1322,10 @@ setInterval(() => {
 }, 1000);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') store(save);
+  // Back from the background: the next frame starts from now (no time jump, no catch-up).
+  else last = rawLast = performance.now();
 });
+window.addEventListener('pagehide', () => store(save));
 
 // ------------------------------------------------------------------ loop
 
@@ -1436,10 +1455,28 @@ if (import.meta.env.DEV || /[?&](debug|perf)\b/.test(location.search)) {
 // Installed app (PWA): a service worker keeps every file for offline play (release builds only).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker
-    .register('./sw.js')
-    .then(() => navigator.serviceWorker.ready)
+    .register(`./sw.js?v=${__BUILD__}`)
+    .then((reg) => {
+      // A newer version downloaded while this one runs: it applies on the next launch.
+      const notice = () => {
+        if (reg.waiting && navigator.serviceWorker.controller) toast('📦 تحديث جاهز، بيتطبّق لما تفتح اللعبة من جديد');
+      };
+      notice();
+      reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', notice));
+      return navigator.serviceWorker.ready;
+    })
     .then((reg) => reg.active?.postMessage({ cache: [location.href, ...performance.getEntriesByType('resource').map((e) => e.name)] }))
     .catch(() => {});
+}
+
+/** A short note at the bottom of the screen (outside the board), e.g. an update is ready. */
+function toast(text: string, seconds = 5): void {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.setAttribute('role', 'status');
+  el.textContent = text;
+  document.body.append(el);
+  setTimeout(() => el.remove(), seconds * 1000);
 }
 
 // Dev-only handle for automated checks in the browser console.

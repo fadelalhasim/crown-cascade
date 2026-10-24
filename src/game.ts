@@ -19,6 +19,12 @@ export interface GameUI {
   /** Goal items counted by a pass or collect: [before] are the counts shown until now. */
   goalFx?(g: Game, e: Extract<MoveEvent, { type: 'pass' | 'collect' }>, before: number[]): void;
   lose(g: Game): void;
+  /**
+   * The goals are done: the win (stars by moves left) is decided now, before
+   * the bonus plays, so leaving or closing the app during the bonus never
+   * loses it. Called once; win() later only shows the result.
+   */
+  commitWin?(g: Game, stars: number): void;
   /** A move's playback is starting (tutorials hide their overlay). */
   moveStart?(g: Game): void;
   /** A move (and its win/lose checks) finished playing. */
@@ -337,6 +343,7 @@ export class Game {
     const bonus = resolveBonus(this.board, left);
     // The final score is known now; playback (or skipping it) only shows it.
     this.score += left * BONUS_PER_MOVE + bonus.gain;
+    if (!this.disposed && !this.sandbox) this.ui.commitWin?.(this, starsFor(left, this.def.moves));
     // "Level complete!" with a burst, then the bonus.
     this.view.bigText('اكتمل المستوى!', '#ffe27a', '#b5650d', 1.3, FEEL.bonus.bannerTime);
     this.view.celebrate();

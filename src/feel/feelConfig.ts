@@ -173,6 +173,8 @@ export const FEEL = {
    * them go through settings.vibrate, so the vibration setting turns them off.
    */
   haptics: {
+    /** Quiet time after each vibration before another may start (ms): no smeared buzzing. */
+    minGap: 40,
     /** In-level boosters, on impact. */
     hammer: 28 as number | number[],
     arrow: 16 as number | number[],

@@ -118,12 +118,30 @@ export class Engine {
         return;
       }
     }
-    if (this.ctx && this.ctx.state === 'suspended' && document.visibilityState === 'visible') void this.ctx.resume();
+    if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed' && document.visibilityState === 'visible') {
+      void this.ctx.resume().then(() => (this.needsResume = false)).catch(() => {});
+    }
+    this.voices.maxVoices = settings.tier === 'low' ? 16 : settings.tier === 'medium' ? 24 : 30;
+  }
+
+  /** Set when the system took the audio away; the next user touch brings it back. */
+  needsResume = false;
+
+  /** Output latency the device reports (s): base + output, when known. */
+  get latency(): number {
+    const c = this.ctx as (AudioContext & { outputLatency?: number }) | null;
+    return c ? (c.baseLatency ?? 0) + (c.outputLatency ?? 0) : 0;
   }
 
   private setup(): void {
-    const ctx = new AudioContext();
+    // "interactive" asks the device for its shortest output buffer (taps feel instant).
+    const ctx = new AudioContext({ latencyHint: 'interactive' });
     this.ctx = ctx;
+    // Phones can suspend or "interrupt" audio (a call, headphones, Bluetooth switching):
+    // when that happens while the game is visible, the next touch resumes it.
+    ctx.addEventListener('statechange', () => {
+      if (ctx.state !== 'running' && document.visibilityState === 'visible') this.needsResume = true;
+    });
     // Limiter: catches peaks; with the gain staging below it rarely works hard.
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -8;
@@ -239,7 +257,8 @@ export class Engine {
       n = n.connect(p);
     }
     n.connect(o.dest ?? this.out(o.cat));
-    if (o.verb && this.verbIn) {
+    // The low tier skips the reverb sends (the convolver is the costliest node on a phone).
+    if (o.verb && this.verbIn && settings.tier !== 'low') {
       const send = ctx.createGain();
       send.gain.value = o.verb;
       n.connect(send).connect(this.verbIn);

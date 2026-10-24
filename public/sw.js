@@ -1,21 +1,24 @@
 // Offline support for the installed game: every file it loads is kept in a
 // cache and served from there when there is no connection. Pages try the
 // network first (so updates arrive), files come from the cache first.
-const CACHE = 'crown-cascade-v1';
+// Each build registers this worker with its own ?v=<build id>, so every release
+// gets a fresh cache; old caches are removed when the new version takes over.
+const CACHE = 'crown-cascade-' + (new URL(self.location.href).searchParams.get('v') || 'dev');
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 const cacheable = (url) => url.origin === location.origin || /(^|\.)fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
 
+// A new version installs in the background and waits: it takes over on the
+// next launch (when no page of the old version is open), never mid-game.
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('crown-cascade-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
