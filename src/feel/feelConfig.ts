@@ -35,6 +35,14 @@ export const FEEL = {
     dprCap: { high: 2.5, medium: 2, low: 1.5 } as Record<Quality, number>,
   },
 
+  /** Frame pacing on high-refresh displays (see feel/pacing.ts). */
+  pacing: {
+    /** Seconds of missed display frames (in auto) before falling back to an even 60. */
+    missBudget: 2,
+    /** Seconds at 60 before trying the display's full rate again. */
+    retryAfter: 45,
+  },
+
   camera: {
     /** Trauma lost per second (shake = trauma²). */
     traumaDecay: 1.6,
@@ -147,6 +155,8 @@ export const FEEL = {
     amp: 0.55,
     /** At most this share of the board's tiles in an idle detail at once. */
     maxActive: 0.05,
+    /** Seconds between two idle details starting (time-based, so the refresh rate doesn't matter). */
+    startGap: 1 / 60,
     /** Breathing of special pieces: scale amplitude and speed (rad/s). */
     breathe: 0.02,
     breatheSpeed: 2.2,
@@ -298,6 +308,8 @@ export const FEEL = {
     windUpScale: 1.25,
     /** Heads move at the logic's LINE_STEP (board.ts), so no speed here. */
     trailSparks: 2,
+    /** Trail emissions per second (halved on low); time-based, so 120 Hz looks the same as 60 Hz. */
+    trailRate: 60,
     shake: 0.18,
   },
 

@@ -117,15 +117,23 @@ export class Particles {
       if (this.age[i] > 0) {
         // Only the part of the frame after its delay ended.
         const step = this.age[i] < dt ? this.age[i] : dt;
+        // Exact motion under linear drag d and gravity g (closed form), so a
+        // particle follows the same path at 60, 120 or 144 Hz.
         const d = this.drag[i];
+        const g = this.grav[i];
         if (d > 0) {
-          const k = Math.max(0, 1 - d * step);
+          const k = Math.exp(-d * step);
+          const f = (1 - k) / d; // ∫ e^(-d t) dt over the step
+          const term = g / d;
+          this.x[i] += this.vx[i] * f;
+          this.y[i] += (this.vy[i] - term) * f + term * step;
           this.vx[i] *= k;
-          this.vy[i] *= k;
+          this.vy[i] = this.vy[i] * k + term * (1 - k);
+        } else {
+          this.x[i] += this.vx[i] * step;
+          this.y[i] += this.vy[i] * step + 0.5 * g * step * step;
+          this.vy[i] += g * step;
         }
-        this.vy[i] += this.grav[i] * step;
-        this.x[i] += this.vx[i] * step;
-        this.y[i] += this.vy[i] * step;
         this.rot[i] += this.spin[i] * step;
       }
       i++;

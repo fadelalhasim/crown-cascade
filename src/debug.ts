@@ -6,6 +6,7 @@ import type { Renderer } from './render';
 import type { Sfx } from './audio';
 import { Rng } from './rng';
 import { perf, type FrameSummary } from './perf';
+import { pacer } from './feel/pacing';
 import { chooseHint } from './hint';
 import type { QualityChoice } from './feel/settings';
 
@@ -500,7 +501,7 @@ export function initDebug(d: DebugDeps): void {
     const restore = d.snapshotSave();
     const quality = settings.quality;
     perf.clearSections();
-    perf.detectRefresh();
+    perf.refreshHz = pacer.target(settings.fps);
     const started = performance.now();
     try {
       for (let run = 1; run <= runs; run++) {
@@ -523,7 +524,9 @@ export function initDebug(d: DebugDeps): void {
         screen: `${screen.width}x${screen.height}`,
         viewport: `${innerWidth}x${innerHeight}`,
         dpr: devicePixelRatio,
-        refreshHz: perf.refreshHz,
+        refreshHz: pacer.displayHz,
+        drawnHz: pacer.target(settings.fps),
+        fps: settings.fps,
         board: `${board.width}x${board.height}`,
         autoTier: settings.tier,
       },
@@ -560,7 +563,8 @@ export function initDebug(d: DebugDeps): void {
   setInterval(() => {
     if (!perfBox.isConnected) return;
     const s = perf.recent(Math.round(perf.refreshHz * 2));
-    const hz = perf.detectRefresh();
+    perf.refreshHz = pacer.target(settings.fps);
+    const hz = `${pacer.displayHz}→${pacer.target(settings.fps)}${pacer.autoCapped ? '(auto cap)' : ''}`;
     const r = d.renderer;
     const [board, fx] = d.canvases();
     const mem = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;

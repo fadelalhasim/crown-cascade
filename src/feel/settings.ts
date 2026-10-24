@@ -1,4 +1,5 @@
 import { FEEL, type Quality } from './feelConfig';
+import type { FpsChoice } from './pacing';
 
 /**
  * Feel/presentation settings. Stored under their own key so the game save
@@ -20,6 +21,7 @@ interface Stored {
   motion: Phase;
   audio: Phase;
   colorblind: boolean;
+  fps: FpsChoice;
 }
 
 const KEY = 'crown-cascade-settings-v1';
@@ -63,6 +65,10 @@ class Settings {
   /** A/B comparison switches. */
   motion: Phase = 'B';
   audio: Phase = 'B';
+  /** Frame rate: the display's own (auto), 60, or 30 to save battery. */
+  fps: FpsChoice = 'auto';
+  /** The period frames are drawn at now (s); auto quality judges "slow" against it. */
+  framePeriod = 1 / 60;
   /** Colorblind mode: a clear inner symbol on each tile type. */
   colorblind = false;
   /** Debug A/B for idle motion only: 'C' = calm (Phase C), 'B' = Phase B's livelier idle. Not saved. */
@@ -109,6 +115,7 @@ class Settings {
       if (s.motion === 'A' || s.motion === 'B') this.motion = s.motion;
       if (s.audio === 'A' || s.audio === 'B') this.audio = s.audio;
       if (typeof s.colorblind === 'boolean') this.colorblind = s.colorblind;
+      if (s.fps === 'auto' || s.fps === 60 || s.fps === 30) this.fps = s.fps;
     } catch {
       /* unreadable settings: keep the defaults */
     }
@@ -125,6 +132,7 @@ class Settings {
       motion: this.motion,
       audio: this.audio,
       colorblind: this.colorblind,
+      fps: this.fps,
     };
     try {
       localStorage.setItem(KEY, JSON.stringify(s));
@@ -148,7 +156,8 @@ class Settings {
     if (this.quality !== 'auto' || realDt <= 0 || realDt > 0.25) return;
     const order: Quality[] = ['low', 'medium', 'high'];
     const i = order.indexOf(this.autoTier);
-    if (realDt > FEEL.quality.slowFrame) {
+    // Slow means slower than both the floor and the rate being drawn (a 30 fps cap isn't "slow").
+    if (realDt > Math.max(FEEL.quality.slowFrame, this.framePeriod * 1.4)) {
       this.slow += realDt;
       this.fast = 0;
     } else {

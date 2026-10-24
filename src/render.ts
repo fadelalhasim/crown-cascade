@@ -127,7 +127,7 @@ const IDLE = [0, 0, 1, 0];
 
 type IdleParams = typeof FEEL.idle;
 /** Phase B's livelier idle values, kept for the debug idle A/B switch. */
-const IDLE_B: IdleParams = { every: 5.5, time: 0.7, amp: 1, maxActive: 1, breathe: 0.035, breatheSpeed: 3.2, propellerSpin: 3, lightSpin: 2 };
+const IDLE_B: IdleParams = { every: 5.5, time: 0.7, amp: 1, maxActive: 1, startGap: 0, breathe: 0.035, breatheSpeed: 3.2, propellerSpin: 3, lightSpin: 2 };
 
 /** A tile color's pop style. */
 function popStyle(color: number): (typeof FEEL.tiles.pop)[number] {
@@ -259,6 +259,7 @@ export class Renderer {
   private idlePrev = 0;
   private idleNow = 0;
   private idleStarted = 0;
+  private idleLastStart = -1;
   private stallWake: (() => void) | null = null;
 
   /** Static floor layer (background, grass, settled carpet, exits) on its own canvas. */
@@ -1190,7 +1191,7 @@ export class Renderer {
     const R = FEEL.react;
     if (this.energy < this.energyTarget) this.energy = Math.min(this.energyTarget, this.energy + R.energyRise * dt);
     else if (this.energy > this.energyTarget) this.energy = Math.max(this.energyTarget, this.energy - dt / R.energyCalm);
-    this.tension += (this.tensionTarget - this.tension) * Math.min(1, dt * 3);
+    this.tension += (this.tensionTarget - this.tension) * (1 - Math.exp(-3 * dt));
     this.watchdog(dt);
     this.camera.update(dt);
     this.particles.cap = settings.particleCap;
@@ -1374,7 +1375,8 @@ export class Renderer {
     const dur = len * STEP + 0.12;
     const heads = [-1, 1];
     const zipped = [0, 0];
-    let tickN = 0;
+    /** Trail sparks emitted so far (on a fixed emission clock, so 120 Hz doesn't double them). */
+    let emitted = 0;
     const pos = (t: number, sgn: number): [number, number] => {
       const dist = Math.min(len, t / STEP);
       return dir === 'h' ? [c + sgn * dist, r] : [c, r + sgn * dist];
@@ -1440,8 +1442,10 @@ export class Renderer {
       },
       (p) => {
         const t = p * dur;
-        // Low quality: trail sparks every other frame.
-        const sparks = settings.tier !== 'low' || (++tickN & 1) === 0;
+        // Trail sparks on a fixed clock: 60 per second (30 on low), whatever the refresh rate.
+        const due = Math.floor(t * (settings.tier === 'low' ? FEEL.rocket.trailRate / 2 : FEEL.rocket.trailRate));
+        const sparks = due > emitted;
+        if (sparks) emitted = due;
         for (let h = 0; h < 2; h++) {
           const sgn = heads[h];
           const [hx, hy] = pos(t, sgn);
@@ -1753,8 +1757,10 @@ export class Renderer {
       },
       () => this.sfx?.propeller(),
       (p) => {
-        trail += 1;
-        if (trail % 2) return;
+        // Dust puffs on a fixed 30 Hz clock (independent of the display rate).
+        const due = Math.floor(p * flight * 30);
+        if (due <= trail) return;
+        trail = due;
         const fly = Math.max(0, (p * flight - P.liftTime) / (flight - P.liftTime));
         if (fly <= 0) return;
         const [cx, cy] = at(ease.sineInOut(fly));
@@ -2439,14 +2445,16 @@ export class Renderer {
       // Attention budget: no new detail while the board plays a move, or when
       // enough tiles are already moving; try again a little later.
       const calm = P !== IDLE_B;
-      // At most one new detail per frame, so tiles never start in sync.
-      const full = this.idleStarted > 0 || this.idlePrev + this.idleStarted >= Math.max(1, Math.round(P.maxActive * this.tiles.size));
+      // New details are spaced in time (not per frame, so 120 Hz isn't livelier), and tiles never start in sync.
+      const spaced = this.time - this.idleLastStart >= (P === IDLE_B ? 0 : FEEL.idle.startGap);
+      const full = this.idleStarted > 0 || !spaced || this.idlePrev + this.idleStarted >= Math.max(1, Math.round(P.maxActive * this.tiles.size));
       if (calm && (this.playing || full)) {
         v.idleNext = this.time + P.every * (0.15 + 0.35 * hash01(v.id, Math.floor(this.time * 4)));
         return;
       }
       v.idleOn = true;
       this.idleStarted++;
+      this.idleLastStart = this.time;
     }
     this.idleNow++;
     const q = t / P.time;

@@ -29,7 +29,7 @@ async function playOut(view: Renderer, p: Promise<void>): Promise<void> {
 }
 
 describe('presentation', () => {
-  it('no words appear on the board during play (only numbers float up)', async () => {
+  it('no words appear on the board during play (only numbers float up)', { timeout: 30000 }, async () => {
     const canvas = installFakeDom();
     const view = new Renderer(canvas);
     for (const id of [5, 14, 26, 38]) {

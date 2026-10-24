@@ -15,7 +15,8 @@ import { Timeline } from './feel/timeline';
 import { FEEL } from './feel/feelConfig';
 import { Overlay } from './feel/overlay';
 import { frameStats, initDebug } from './debug';
-import { perf } from './perf';
+import { PerfMonitor, perf } from './perf';
+import { pacer, type FpsChoice } from './feel/pacing';
 import { Rng } from './rng';
 import { TutorUI } from './tutorUI';
 import { roadPath, type Pt } from './mapRoad';
@@ -425,6 +426,9 @@ function goalItem(kind: GoalKind, color: number, count: number, size: number): {
 
 // ------------------------------------------------------------------ settings
 
+const FPS_LABEL = (f: FpsChoice) =>
+  f === 'auto' ? `تلقائي (${pacer.target('auto')})` : f === 60 ? '60' : '30 (توفير البطارية)';
+
 const QUALITY_LABEL: Record<string, string> = { auto: 'تلقائي', high: 'عالية', medium: 'متوسطة', low: 'منخفضة' };
 
 /** Presentation settings (kept apart from the game save). */
@@ -439,6 +443,7 @@ function openSettings(): void {
       row('تقليل الحركة', settings.reduceMotion ? 'مفعّل' : 'متوقف', 'motion') +
       row('الاهتزاز', settings.vibration ? 'مفعّل' : 'متوقف', 'vibration') +
       row('رموز الألوان (لعمى الألوان)', settings.colorblind ? 'مفعّل' : 'متوقف', 'colorblind') +
+      row('معدّل الإطارات', FPS_LABEL(settings.fps), 'fps') +
       row('الصوت', save.muted ? 'مكتوم' : 'مفعّل', 'sound') +
       row('الدروس التعليمية', save.tutorials.length ? 'أعِد عرضها' : 'جاهزة', 'tutorials') +
       row('نقل التقدّم', 'نسخ الرمز', 'export') +
@@ -475,6 +480,12 @@ function openSettings(): void {
         case 'colorblind':
           settings.colorblind = !settings.colorblind;
           break;
+        case 'fps': {
+          const order: FpsChoice[] = ['auto', 60, 30];
+          settings.fps = order[(order.indexOf(settings.fps) + 1) % order.length];
+          settings.framePeriod = 1 / pacer.target(settings.fps);
+          break;
+        }
         case 'export':
           return openExport();
         case 'import':
@@ -1281,7 +1292,23 @@ document.addEventListener('visibilitychange', () => {
 // ------------------------------------------------------------------ loop
 
 let last = performance.now();
+/** Raw display frames (before pacing), to detect the screen's refresh rate. */
+const display = new PerfMonitor();
+let rawLast = 0;
+let detectIn = 0;
 function loop(time: number): void {
+  if (rawLast) display.push(time - rawLast, 0);
+  rawLast = time;
+  if (--detectIn <= 0) {
+    detectIn = 120;
+    pacer.displayHz = display.detectRefresh();
+    settings.framePeriod = 1 / pacer.target(settings.fps);
+  }
+  // Frame cap (60 / 30, or auto's fallback): skip display frames evenly.
+  if (!pacer.shouldDraw(time - last, settings.fps)) {
+    requestAnimationFrame(loop);
+    return;
+  }
   const t0 = performance.now();
   const real = (time - last) / 1000;
   last = time;
@@ -1293,7 +1320,7 @@ function loop(time: number): void {
     // The score counter rolls up instead of jumping.
     const target = game.shownScore;
     if (rolledScore !== target) {
-      rolledScore += (target - rolledScore) * Math.min(1, FEEL.score.rollRate * Math.min(real, 0.1));
+      rolledScore += (target - rolledScore) * (1 - Math.exp(-FEEL.score.rollRate * Math.min(real, 0.1)));
       if (Math.abs(target - rolledScore) < 1) rolledScore = target;
       $('score').textContent = String(Math.round(rolledScore));
     }
@@ -1305,6 +1332,7 @@ function loop(time: number): void {
   tutor.update(Math.min(real, 0.05));
   if (bouncing.size) stepBounces(Math.min(real, 0.05));
   perf.push(real * 1000, performance.now() - t0);
+  if (pacer.report(real * 1000, settings.fps)) settings.framePeriod = 1 / pacer.target(settings.fps);
   requestAnimationFrame(loop);
 }
 
