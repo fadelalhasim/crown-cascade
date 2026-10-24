@@ -15,6 +15,7 @@ import { Timeline } from './feel/timeline';
 import { FEEL } from './feel/feelConfig';
 import { Overlay } from './feel/overlay';
 import { frameStats, initDebug } from './debug';
+import { perf } from './perf';
 import { Rng } from './rng';
 import { TutorUI } from './tutorUI';
 import { roadPath, type Pt } from './mapRoad';
@@ -1281,6 +1282,7 @@ document.addEventListener('visibilitychange', () => {
 
 let last = performance.now();
 function loop(time: number): void {
+  const t0 = performance.now();
   const real = (time - last) / 1000;
   last = time;
   frameStats.push(real);
@@ -1302,6 +1304,7 @@ function loop(time: number): void {
   overlay.update(uiDt);
   tutor.update(Math.min(real, 0.05));
   if (bouncing.size) stepBounces(Math.min(real, 0.05));
+  perf.push(real * 1000, performance.now() - t0);
   requestAnimationFrame(loop);
 }
 
@@ -1317,12 +1320,39 @@ if (abandoned !== null) {
 requestAnimationFrame(loop);
 
 // Debug menu: always in dev, and in any build with ?debug in the URL.
-if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
+if (import.meta.env.DEV || /[?&](debug|perf)\b/.test(location.search)) {
   initDebug({
     renderer,
     sfx,
     game: () => game,
     exportProgress: () => exportProgress(save),
+    perfWin() {
+      // The real win popup and its timeline, with nothing written to the save.
+      const panel = openModal(
+        '<h2>أحسنت!</h2><div class="win-stars">' +
+          [1, 2, 3].map((i) => `<i class="on" style="--i: ${i - 1}">★</i>`).join('') +
+          '</div><p class="sub">النقاط: <b class="win-score">0</b></p><div class="rewards"><span class="coin-reward">🪙 80+</span></div><div class="coin-total">🪙 <b>0</b></div>',
+        [{ label: 'متابعة', cls: 'green big', onClick: closeModal }],
+      );
+      panel.classList.add('win');
+      winSequence(panel, 3, 12345, 0);
+    },
+    perfMap() {
+      closeModal();
+      mapCelebration = { id: Math.max(1, save.level), before: 0, after: 3, unlocked: true };
+      show('map');
+    },
+    perfDone() {
+      closeModal();
+      show('home');
+    },
+    snapshotSave() {
+      const copy = JSON.stringify(save);
+      return () => {
+        applyProgress(JSON.parse(copy) as SaveData);
+      };
+    },
+    canvases: () => [canvas, $('fx-overlay') as HTMLCanvasElement],
     importProgress(code: string) {
       const r = importProgress(code);
       if (!r.ok) return r.error;

@@ -5,6 +5,9 @@ import type { Game } from './game';
 import type { Renderer } from './render';
 import type { Sfx } from './audio';
 import { Rng } from './rng';
+import { perf, type FrameSummary } from './perf';
+import { chooseHint } from './hint';
+import type { QualityChoice } from './feel/settings';
 
 /**
  * Debug menu (open with ?debug in the URL, always available in dev):
@@ -23,6 +26,15 @@ export interface DebugDeps {
   importProgress(code: string): unknown;
   /** Starts a real level with every tutorial it has, as if never seen. */
   playLevel(id: number): void;
+  /** Benchmark scenes that never touch the save: the win screen and the map celebration. */
+  perfWin(): void;
+  perfMap(): void;
+  /** Closes popups and returns home (after the benchmark). */
+  perfDone(): void;
+  /** Snapshot and restore of the whole save (the benchmark's sandbox). */
+  snapshotSave(): () => void;
+  /** The board and overlay canvases (for backing-size readouts). */
+  canvases(): HTMLCanvasElement[];
 }
 
 /** 8×9 board with every obstacle on row 6 and a golden egg above an exit. */
@@ -424,6 +436,159 @@ export function initDebug(d: DebugDeps): void {
       `1% low ${(1 / p1).toFixed(1)} fps · peak particles ${peakParticles} · tier ${settings.tier}`;
     console.info('[stress]', result.textContent);
   };
+
+  // ---------------------------------------------------------------- benchmark
+  /**
+   * Deterministic benchmark on real frames: the bot plays a fixed seed, then
+   * the sandbox combos, the boosters, the win screen and the map glide, each
+   * recorded as its own section. Runs per quality tier; the save is
+   * snapshotted first and restored afterwards (the sandbox can award coins).
+   */
+  const frames = (n: number) => new Promise<void>((res) => {
+    let k = 0;
+    const step = () => (++k >= n ? res() : requestAnimationFrame(step));
+    requestAnimationFrame(step);
+  });
+  const settle = async (g: Game, max = 900) => {
+    for (let k = 0; k < max && g.busy; k++) await frames(1);
+  };
+  const benchOnce = async (label: string) => {
+    perf.begin(`${label} idle`);
+    setup([]);
+    await frames(120);
+    perf.begin(`${label} bot play`);
+    const g = d.startSandbox({ ...SANDBOX, layout: SANDBOX.layout.map((r) => r.replace(/[^.]/g, '.')) }, new Rng(4242));
+    d.renderer.setBoard(g.board, false);
+    for (let move = 0; move < 30; move++) {
+      const h = chooseHint(g.board);
+      if (!h) break;
+      if (h[0][0] === h[1][0] && h[0][1] === h[1][1]) g.onTap(h[0]);
+      else g.onSwipe(h[0], h[1]);
+      await settle(g);
+      await frames(2);
+    }
+    for (const [name, a, b] of [['light+light', 'light', 'light'], ['bomb+bomb', 'bomb', 'bomb'], ['rocket+bomb', 'rocketH', 'bomb']] as [string, Special, Special][]) {
+      perf.begin(`${label} ${name}`);
+      const c = setup([
+        [3, 3, a],
+        [3, 4, b],
+      ]);
+      c.onSwipe([3, 3], [3, 4]);
+      await settle(c);
+      await frames(30);
+    }
+    perf.begin(`${label} boosters`);
+    for (const kind of ['hammer', 'arrow', 'cannon', 'shuffle'] as const) {
+      const c = d.game()!;
+      if (kind === 'shuffle') void c.shuffleBooster();
+      else {
+        c.setMode(kind);
+        c.onTap([4, 3]);
+      }
+      await settle(c);
+    }
+    perf.begin(`${label} win screen`);
+    d.perfWin();
+    await frames(Math.round(perf.refreshHz * 3));
+    perf.begin(`${label} map glide`);
+    d.perfMap();
+    await frames(Math.round(perf.refreshHz * 3.5));
+    perf.end();
+    d.perfDone();
+  };
+  const runBenchmark = async (tiers: QualityChoice[] = ['high', 'medium', 'low', 'auto'], runs = 1) => {
+    const restore = d.snapshotSave();
+    const quality = settings.quality;
+    perf.clearSections();
+    perf.detectRefresh();
+    const started = performance.now();
+    try {
+      for (let run = 1; run <= runs; run++) {
+        for (const tier of tiers) {
+          settings.quality = tier;
+          d.renderer.resize();
+          await benchOnce(`${runs > 1 ? `run${run} ` : ''}${tier}`);
+        }
+      }
+    } finally {
+      settings.quality = quality;
+      d.renderer.resize();
+      restore();
+    }
+    const [board] = d.canvases();
+    const report = {
+      when: new Date().toISOString(),
+      device: {
+        ua: navigator.userAgent,
+        screen: `${screen.width}x${screen.height}`,
+        viewport: `${innerWidth}x${innerHeight}`,
+        dpr: devicePixelRatio,
+        refreshHz: perf.refreshHz,
+        board: `${board.width}x${board.height}`,
+        autoTier: settings.tier,
+      },
+      seconds: +((performance.now() - started) / 1000).toFixed(1),
+      sections: perf.report(),
+    };
+    console.info('[bench]', JSON.stringify(report));
+    return report;
+  };
+  (window as unknown as { __bench?: typeof runBenchmark }).__bench = runBenchmark;
+
+  const bench = section('Performance (real frames)');
+  const benchOut = document.createElement('textarea');
+  benchOut.className = 'debug-code';
+  benchOut.rows = 4;
+  const show = (r: Awaited<ReturnType<typeof runBenchmark>>) => {
+    benchOut.value = JSON.stringify(r);
+    const rows = Object.entries(r.sections).map(([k, s]: [string, FrameSummary]) => `${k}: ${s.fps}fps p99 ${s.p99}ms worst ${s.worst} drop ${s.dropped}`);
+    console.table(r.sections);
+    return rows;
+  };
+  button(bench, 'Benchmark (all tiers)', () => void runBenchmark().then(show));
+  button(bench, 'Thermal ×3 (high)', () => void runBenchmark(['high'], 3).then(show));
+  button(bench, 'Perf overlay', () => perfOverlay(!perfBox.isConnected));
+  bench.append(benchOut);
+
+  // ---------------------------------------------------------------- perf overlay
+  const perfBox = document.createElement('div');
+  perfBox.id = 'perf-overlay';
+  const perfOverlay = (on: boolean) => {
+    if (on) document.body.append(perfBox);
+    else perfBox.remove();
+  };
+  setInterval(() => {
+    if (!perfBox.isConnected) return;
+    const s = perf.recent(Math.round(perf.refreshHz * 2));
+    const hz = perf.detectRefresh();
+    const r = d.renderer;
+    const [board, fx] = d.canvases();
+    const mem = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
+    perfBox.textContent =
+      `${s.fps} fps @${hz}Hz  p50 ${s.p50} p95 ${s.p95} p99 ${s.p99} worst ${s.worst}ms  drop ${s.dropped}\n` +
+      `work p50 ${s.work50} p99 ${s.work99}ms  dpr ${devicePixelRatio.toFixed(2)}  board ${board.width}x${board.height}  fx ${fx.width}x${fx.height}\n` +
+      `particles ${r.particles.count}  tweens ${r.tweens.count}  voices ${d.sfx.activeVoices}  tier ${settings.tier}` +
+      (mem ? `  heap ${(mem.usedJSHeapSize / 1048576).toFixed(1)}MB` : '');
+  }, 250);
+  if (new URLSearchParams(location.search).has('perf')) {
+    perfOverlay(true);
+    const go = document.createElement('button');
+    go.id = 'perf-run';
+    go.textContent = '▶ bench';
+    go.onclick = () => {
+      go.disabled = true;
+      go.textContent = '…';
+      void runBenchmark()
+        .then((r) => {
+          show(r);
+          go.textContent = '📋 copy report';
+          go.disabled = false;
+          go.onclick = () => void navigator.clipboard?.writeText(JSON.stringify(r)).then(() => (go.textContent = '✓ copied'));
+        })
+        .catch((e) => (go.textContent = String(e)));
+    };
+    document.body.append(go);
+  }
 
   // ---------------------------------------------------------------- overlay
   btn.onclick = () => {
