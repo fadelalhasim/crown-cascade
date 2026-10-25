@@ -1,6 +1,15 @@
+/* Lalezar, bundled with the game (subset to the characters it uses plus the
+   whole Arabic alphabet; SIL Open Font License 1.1, public/fonts/OFL.txt).
+   The only non-procedural file in the project (owner-approved, Phase E). */
+@font-face {
+  font-family: 'Lalezar';
+  src: url('/fonts/lalezar.woff2') format('woff2');
+  font-display: swap;
+  font-weight: 400;
+}
+
 :root {
-  /* Lalezar comes from Google Fonts; offline on a first launch the Arabic system
-     fonts take over in bold, and Lalezar itself is never faked bold. */
+  /* Lalezar is never faked bold; if it ever fails to load, the Arabic system fonts stand in, in bold. */
   font-family: 'Lalezar', 'Noto Kufi Arabic', 'Noto Sans Arabic', 'Segoe UI', Tahoma, system-ui, sans-serif;
   font-weight: 700;
   font-synthesis: none;

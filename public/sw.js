@@ -4,9 +4,9 @@
 // Each build registers this worker with its own ?v=<build id>, so every release
 // gets a fresh cache; old caches are removed when the new version takes over.
 const CACHE = 'crown-cascade-' + (new URL(self.location.href).searchParams.get('v') || 'dev');
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './fonts/lalezar.woff2', './fonts/OFL.txt'];
 
-const cacheable = (url) => url.origin === location.origin || /(^|\.)fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
+const cacheable = (url) => url.origin === location.origin;
 
 // A new version installs in the background and waits: it takes over on the
 // next launch (when no page of the old version is open), never mid-game.

@@ -472,6 +472,7 @@ function openSettings(): void {
       row('الصوت', save.muted ? 'مكتوم' : 'مفعّل', 'sound') +
       row('الدروس التعليمية', save.tutorials.length ? 'أعِد عرضها' : 'جاهزة', 'tutorials') +
       row('نقل التقدّم', 'نسخ الرمز', 'export') +
+      row('حقوق الخط', 'عرض', 'credits') +
       row('استعادة التقدّم', 'لصق رمز', 'import') +
       volume('الموسيقى', 'music') +
       volume('المؤثرات الصوتية', 'sfx') +
@@ -514,6 +515,8 @@ function openSettings(): void {
         }
         case 'export':
           return openExport();
+        case 'credits':
+          return openCredits();
         case 'import':
           return openImport();
         case 'tutorials':
@@ -532,6 +535,24 @@ function openSettings(): void {
       openSettings();
     };
   });
+}
+
+// ------------------------------------------------------------------ credits
+
+/** Credits and licenses: everything is made in code, except the Lalezar font (SIL OFL 1.1). */
+function openCredits(): void {
+  const panel = openModal(
+    '<h2>الحقوق</h2><p class="sub small">كل الرسومات والأصوات والموسيقى بهاللعبة مصنوعة بالكود.</p>' +
+      '<p class="sub small">خط <b>Lalezar</b>، حقوق © 2015 The Lalezar Project Authors، مرخّص بـ SIL Open Font License 1.1.</p>' +
+      '<textarea class="code-box license" readonly rows="8" dir="ltr"></textarea>',
+    [{ label: 'إغلاق', cls: 'gray', onClick: closeModal }],
+  );
+  const box = panel.querySelector('textarea') as HTMLTextAreaElement;
+  box.value = 'Loading…';
+  fetch('./fonts/OFL.txt')
+    .then((r) => r.text())
+    .then((t) => (box.value = t))
+    .catch(() => (box.value = 'SIL Open Font License 1.1 — https://openfontlicense.org'));
 }
 
 // ------------------------------------------------------------------ progress codes
