@@ -1600,3 +1600,29 @@ html.reduce-motion .day.opening {
 .tasks li.current {
   outline: 2px solid #ffe27a;
 }
+
+/* ---------------------------------------------------------------- lives */
+.pill.lives.unlimited {
+  background: linear-gradient(rgba(255, 107, 122, 0.55), rgba(176, 107, 255, 0.55));
+}
+.pill.lives.unlimited #lives {
+  font-size: 22px;
+}
+.pill.life-lost span:first-child {
+  display: inline-block;
+  animation: life-lost 0.9s ease-in-out;
+}
+@keyframes life-lost {
+  30% {
+    transform: translateY(4px) scale(0.85);
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pill.life-lost span:first-child {
+    animation: none;
+  }
+}
+html.reduce-motion .pill.life-lost span:first-child {
+  animation: none;
+}

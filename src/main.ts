@@ -5,7 +5,7 @@ import { AREAS, areaDone, areaSvg, currentArea } from './castle';
 import { ECONOMY, IN_LEVEL, PRE_LEVEL, coinsForStars, offerPrice, type BoosterKind } from './economy';
 import { Game, type GameUI, type TargetBooster } from './game';
 import { getLevel } from './levels';
-import { fillLives, formatCountdown, grantUnlimited, lives, loseLife, nextLifeIn } from './lives';
+import { fillLives, formatCountdown, grantUnlimited, lives, loseLife, nextLifeIn, unlimitedLeft } from './lives';
 import { Renderer, drawBox, drawCarpet, drawGrass, drawTile } from './render';
 import { load, starsAvailable, store, type SaveData } from './save';
 import { settings } from './feel/settings';
@@ -22,8 +22,8 @@ import { TutorUI } from './tutorUI';
 import { roadPath, type Pt } from './mapRoad';
 import { IMPORT_ERRORS, exportProgress, importProgress } from './progressCode';
 import { platform } from './platform';
-import { DAY, now as timeNow, shiftClock, untilMidnight } from './time';
-import { claimDaily, dailyReady, dailyUnlocked, streakGifts, streakLose, streakUnlocked, streakWin, touchPlayDay } from './meta';
+import { DAY, now as timeNow, shiftClock, trustedNow, untilMidnight } from './time';
+import { claimDaily, dailyReady, dailyUnlocked, refillCost, streakGifts, streakLose, streakUnlocked, streakWin, touchPlayDay } from './meta';
 import { META, type Reward } from './economy';
 import { COMBO_FROM_LEVEL, COMBO_SCRIPT, boosterLessons, findCombo, scriptsFor, tutorialSeed, type Script } from './tutorial';
 
@@ -261,11 +261,32 @@ function flyReward(from: HTMLElement, r: Reward): void {
   overlay.burst(start[0], start[1], ['#ffe27a', '#ffffff', '#ff9ad8'], 22, 220, 0.7, 200);
 }
 
+/** Lives shown last time (to notice them filling up while the game is open). */
+let shownLives = -1;
+
 function renderTopbar(): void {
   const n = lives(save, now());
   const next = nextLifeIn(save, now());
-  setCounter($('lives'), n);
-  $('lives-timer').textContent = next === null ? 'ممتلئة' : formatCountdown(next);
+  const unlimited = unlimitedLeft(save, now());
+  const pill = $('lives-pill');
+  pill.classList.toggle('unlimited', unlimited > 0);
+  if (unlimited > 0) {
+    $('lives').textContent = '∞';
+    $('lives').dataset.v = '';
+    $('lives-timer').textContent = formatLong(unlimited);
+  } else {
+    setCounter($('lives'), n);
+    $('lives-timer').textContent = next === null ? 'ممتلئة' : formatCountdown(next);
+  }
+  const visible = !$('topbar').classList.contains('hidden');
+  // Lives filled up while the game was open: a small, satisfying moment on the counter.
+  if (visible && shownLives >= 0 && shownLives < ECONOMY.maxLives && n >= ECONOMY.maxLives && !unlimited) livesFilled(pill);
+  shownLives = n;
+  // A life was just lost (quit or gave up): a calm dip of the heart, nothing punishing.
+  if (visible && lifeLost) {
+    lifeLost = false;
+    bump(pill, 'life-lost');
+  }
   setCounter($('coins'), save.coins);
   setCounter($('stars'), starsAvailable(save));
   $('mute').textContent = save.muted ? '🔇' : '🔊';
@@ -845,29 +866,73 @@ Object.defineProperties(save, {
 
 // ------------------------------------------------------------------ lives
 
+/** "1:05:30" (or "05:30" under an hour). */
+function formatLong(ms: number): string {
+  const s = Math.ceil(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const rest = formatCountdown((s % 3600) * 1000);
+  return h ? `${h}:${rest}` : rest;
+}
+
+function livesFilled(pill: HTMLElement): void {
+  springBounce(pill, 8);
+  const r = pill.getBoundingClientRect();
+  overlay.burst(r.left + r.width * 0.8, r.top + r.height / 2, ['#ff6b7a', '#ffffff', '#ffd1d6'], 16, 180, 0.6, 120);
+  sfx.gift();
+  settings.vibrate(FEEL.haptics.unlock);
+}
+
+/**
+ * Lives: the count, the next refill (live countdown), unlimited lives, and
+ * "refill all" for coins (with how many coins are missing). With no lives
+ * left, [then] (the level the player tapped) opens as soon as lives are back.
+ */
 function noLives(then?: () => void): void {
-  const next = nextLifeIn(save, now());
   const n = lives(save, now());
-  openModal(
-    `<div class="big-emoji">💔</div><h2>${n > 0 ? `الأرواح: ${n}` : 'لا توجد أرواح!'}</h2>` +
-      (next !== null ? `<p class="sub">روح جديدة بعد ${formatCountdown(next)}</p>` : ''),
-    [
-      {
-        label: `املأ الأرواح (🪙 ${ECONOMY.refillLivesPrice})`,
-        cls: 'green',
-        disabled: save.coins < ECONOMY.refillLivesPrice || n >= ECONOMY.maxLives,
-        onClick: () => {
-          save.coins -= ECONOMY.refillLivesPrice;
-          fillLives(save);
-          store(save);
-          renderTopbar();
-          closeModal();
-          then?.();
-        },
+  const unlimited = unlimitedLeft(save, now());
+  const { price, missing } = refillCost(save);
+  const full = n >= ECONOMY.maxLives;
+  const buttons: ModalButton[] = [];
+  if (!full) {
+    buttons.push({
+      label: missing ? `🪙 ${price} (غير كافية)` : `املأ الأرواح · 🪙 ${price}`,
+      cls: 'green',
+      disabled: missing > 0,
+      onClick: () => {
+        if (save.coins < price) return;
+        save.coins -= price;
+        fillLives(save);
+        store(save);
+        renderTopbar();
+        livesFilled($('lives-pill'));
+        if (then) onModalClose = then;
+        closeModal();
       },
-      { label: 'لاحقاً', cls: 'gray', onClick: closeModal },
-    ],
+    });
+  }
+  buttons.push({ label: full ? 'تمام' : 'استنّى', cls: 'gray', onClick: closeModal });
+  const panel = openModal(
+    `<div class="big-emoji">${unlimited ? '💖' : n ? '❤️' : '💔'}</div><h2>${unlimited ? 'أرواح بلا حدود!' : n ? `الأرواح: ${n}/${ECONOMY.maxLives}` : 'خلصت الأرواح'}</h2>` +
+      '<p class="sub lives-next"></p>' +
+      (!full && missing ? `<p class="sub small need">معك 🪙 ${save.coins}، ينقصك 🪙 ${missing}</p>` : ''),
+    buttons,
   );
+  // The countdown ticks while the popup is open; when a life arrives the tapped level can start.
+  const line = panel.querySelector('.lives-next')!;
+  const tick = () => {
+    if (!panel.isConnected || !line.isConnected || $('modal').classList.contains('hidden')) return void clearInterval(timer);
+    const left = unlimitedLeft(save, now());
+    const next = nextLifeIn(save, now());
+    line.textContent = left ? `باقي ${formatLong(left)}، والأرواح ما بتنقص` : next === null ? 'الأرواح ممتلئة' : `روح جديدة بعد ${formatCountdown(next)}`;
+    if (then && !n && lives(save, now()) > 0) {
+      clearInterval(timer);
+      renderTopbar();
+      onModalClose = then;
+      closeModal();
+    }
+  };
+  const timer = window.setInterval(tick, 1000);
+  tick();
 }
 
 // ------------------------------------------------------------------ level flow
@@ -1713,7 +1778,7 @@ if (import.meta.env.DEV || /[?&](debug|perf)\b/.test(location.search)) {
       livesZero() {
         save.unlimitedLivesUntilMs = null;
         save.lives = 0;
-        save.refillStartMs = now();
+        save.refillStartMs = trustedNow(save, now());
         store(save);
         renderTopbar();
       },
