@@ -23,7 +23,7 @@ import { roadPath, type Pt } from './mapRoad';
 import { IMPORT_ERRORS, exportProgress, importProgress } from './progressCode';
 import { platform } from './platform';
 import { DAY, now as timeNow, shiftClock, trustedNow, untilMidnight } from './time';
-import { claimDaily, dailyReady, dailyUnlocked, refillCost, streakGifts, streakLose, streakUnlocked, streakWin, touchPlayDay } from './meta';
+import { claimDaily, dailyReady, dailyUnlocked, nextTask, refillCost, rewardAreas, streakGifts, streakLose, streakUnlocked, streakWin, touchPlayDay } from './meta';
 import { META, type Reward } from './economy';
 import { COMBO_FROM_LEVEL, COMBO_SCRIPT, boosterLessons, findCombo, scriptsFor, tutorialSeed, type Script } from './tutorial';
 
@@ -146,6 +146,18 @@ function renderHub(): void {
       b.innerHTML = `<span>🎁</span>${dailyReady(save, now()) ? '<i class="badge"></i>' : ''}`;
       b.onclick = () => (sfx.click(), openDaily());
       hub.append(b);
+    }
+    if (taskAffordable()) {
+      const c = document.createElement('button');
+      c.className = 'hub-btn';
+      c.setAttribute('aria-label', 'مهمة القلعة جاهزة');
+      c.innerHTML = '<span>🏰</span><i class="badge"></i>';
+      c.onclick = () => {
+        sfx.click();
+        if ($('home').classList.contains('hidden')) show('home');
+        openTasks();
+      };
+      hub.append(c);
     }
     if (streakUnlocked(save)) {
       const s = document.createElement('button');
@@ -332,6 +344,15 @@ function renderHome(fresh?: string): void {
   $('play-btn').textContent = `المستوى ${save.level}`;
   const tasks = AREAS[cur].tasks;
   $('tasks-progress').textContent = `${tasks.filter((t) => done.has(t.id)).length}/${tasks.length}`;
+  const shown = area.tasks;
+  ($('area-bar') as HTMLElement).style.width = `${(100 * shown.filter((t) => done.has(t.id)).length) / shown.length}%`;
+  $('tasks-btn').classList.toggle('has-badge', taskAffordable());
+}
+
+/** The player has the stars for the cheapest open task. */
+function taskAffordable(): boolean {
+  const t = nextTask(save);
+  return !!t && starsAvailable(save) >= t.cost;
 }
 
 function browseArea(step: number): void {
@@ -1510,8 +1531,10 @@ function openTasks(): void {
       : `<button class="btn small ${stars >= t.cost ? 'gold' : 'gray'}" data-task="${t.id}" ${stars < t.cost ? 'disabled' : ''}>⭐ ${t.cost}</button>`;
     return `<li class="${done.has(t.id) ? 'done' : ''}"><span>${t.icon} ${t.name}</span>${action}</li>`;
   }).join('');
+  const doneHere = area.tasks.filter((t) => done.has(t.id)).length;
   const panel = openModal(
-    `<h2>مهام ${area.name}</h2><p class="sub">لديك ⭐ ${stars} — حتى 3 نجوم لكل مستوى</p><ul class="tasks">${rows}</ul>`,
+    `<h2>مهام ${area.name}</h2><div class="area-progress big"><i style="width: ${(100 * doneHere) / area.tasks.length}%"></i></div>` +
+      `<p class="sub">لديك ⭐ ${stars} — حتى 3 نجوم لكل مستوى</p><ul class="tasks">${rows}</ul>`,
     [{ label: 'إغلاق', cls: 'purple', onClick: closeModal }],
     { outside: true },
   );
@@ -1519,31 +1542,84 @@ function openTasks(): void {
     btn.onclick = () => {
       const task = area.tasks.find((t) => t.id === btn.dataset.task)!;
       if (starsAvailable(save) < task.cost || save.tasks.includes(task.id)) return;
+      // Saved first; then the stars fly in and the part builds.
       save.starsSpent += task.cost;
       save.tasks.push(task.id);
+      const rewarded = rewardAreas(save, now());
       store(save);
-      sfx.build();
+      onModalClose = () => buildTask(task.id, task.cost, area, rewarded.length > 0);
       closeModal();
-      renderHome(task.id);
-      if (areaDone(area, new Set(save.tasks))) {
-        const next = AREAS[AREAS.indexOf(area) + 1];
-        setTimeout(() => {
-          sfx.win();
-          if (next) {
-            openModal(
-              `<div class="big-emoji">${area.icon}</div><h2>اكتملت ${area.name}!</h2>` +
-                `<p class="sub">انفتحت منطقة جديدة: ${next.icon} ${next.name}</p>`,
-              [{ label: 'يلا نرمّمها!', cls: 'green', onClick: () => (closeModal(), (viewArea = -1), renderHome()) }],
-            );
-          } else {
-            openModal('<div class="big-emoji">👑</div><h2>اكتملت المملكة كلها!</h2><p class="sub">تابع اللعب لجمع المزيد من النجوم</p>', [
-              { label: 'رائع', cls: 'green', onClick: closeModal },
-            ]);
-          }
-        }, 1000);
-      }
     };
   });
+}
+
+/**
+ * A task is paid: its stars fly from the counter into the castle, the part
+ * rises into place with dust, and (if the area is now complete) the area
+ * celebration waits in the popup queue.
+ */
+function buildTask(id: string, cost: number, area: (typeof AREAS)[number], areaComplete: boolean): void {
+  const c = (el: Element): [number, number] => {
+    const b = el.getBoundingClientRect();
+    return [b.left + b.width / 2, b.top + b.height / 2];
+  };
+  const castle = $('castle');
+  const star = renderer.sprites.particle('star', '#ffd23f');
+  const n = Math.min(6, Math.max(1, cost));
+  let landed = 0;
+  const build = () => {
+    renderHome(id);
+    renderHub();
+    sfx.build();
+    settings.vibrate(FEEL.haptics.build);
+    const part = castle.querySelector('.fresh');
+    if (part) {
+      const b = part.getBoundingClientRect();
+      overlay.burst(b.left + b.width / 2, b.bottom - 4, ['#e3cf9f', '#c4a873', '#ffffff'], 20, 160, 0.7, 260);
+    }
+    if (areaComplete) queuePopup(() => areaCelebration(area));
+  };
+  if (settings.reducedMotion) return build();
+  for (let k = 0; k < n; k++) {
+    overlay.fly(star, c($('stars')), () => c(castle), 28, 18, k * 0.08, () => {
+      sfx.coin();
+      if (++landed === n) build();
+    });
+  }
+  setCounter($('stars'), starsAvailable(save));
+}
+
+/** A whole area restored: a celebration, its reward flying to the counters, then the next area. */
+function areaCelebration(area: (typeof AREAS)[number]): void {
+  const next = AREAS[AREAS.indexOf(area) + 1];
+  sfx.win();
+  settings.vibrate(FEEL.haptics.unlock);
+  const panel = openModal(
+    `<div class="big-emoji">${next ? area.icon : '👑'}</div><h2>${next ? `اكتملت ${area.name}!` : 'اكتملت المملكة كلها!'}</h2>` +
+      `<div class="rewards area-reward">${rewardLabels(META.areaReward).map((l) => `<span>${l}</span>`).join('')}</div>` +
+      (next ? `<p class="sub">انفتحت منطقة جديدة: ${next.icon} ${next.name}</p>` : '<p class="sub">تابع اللعب لجمع المزيد من النجوم</p>'),
+    [
+      {
+        label: next ? 'يلا نرمّمها!' : 'رائع',
+        cls: 'green',
+        onClick: () => {
+          onModalClose = () => {
+            viewArea = -1;
+            renderHome();
+            const el = $('castle');
+            el.classList.remove('reveal');
+            void el.offsetWidth;
+            el.classList.add('reveal');
+          };
+          closeModal();
+        },
+      },
+    ],
+  );
+  const r = panel.getBoundingClientRect();
+  overlay.burst(r.left + r.width / 2, r.top + 60, ['#ffe27a', '#ffffff', '#7dff9a'], 30, 260, 0.9, 200);
+  const from = panel.querySelector('.area-reward') as HTMLElement;
+  setTimeout(() => from.isConnected && flyReward(from, META.areaReward), 500);
 }
 
 // ------------------------------------------------------------------ input

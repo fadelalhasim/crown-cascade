@@ -193,6 +193,8 @@ export const FEEL = {
     extraMoves: 30 as number | number[],
     /** A tutorial finished (not skipped). */
     lesson: [12, 40, 22] as number | number[],
+    /** A castle part builds in. */
+    build: [20, 40, 20] as number | number[],
     /** The daily reward is claimed. */
     daily: [15, 50, 25] as number | number[],
     /** A level unlocks on the map; a star lands on a node. */

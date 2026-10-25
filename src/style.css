@@ -1626,3 +1626,84 @@ html.reduce-motion .day.opening {
 html.reduce-motion .pill.life-lost span:first-child {
   animation: none;
 }
+
+/* ---------------------------------------------------------------- castle restoration */
+.area-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.area-progress {
+  width: 120px;
+  height: 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+.area-progress.big {
+  width: 100%;
+  height: 12px;
+  margin: 6px 0;
+}
+.area-progress i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #ffd23f, #7dff9a);
+  transition: width 0.6s ease-out;
+}
+#tasks-btn {
+  position: relative;
+}
+#tasks-btn.has-badge::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: #e0384a;
+}
+.castle .fresh {
+  animation: build-in 0.9s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes build-in {
+  from {
+    transform: translateY(40px) scale(0.6, 0.3);
+    opacity: 0;
+  }
+  55% {
+    transform: translateY(-6px) scale(1.04, 1.08);
+    opacity: 1;
+  }
+}
+.castle.reveal svg {
+  animation: area-reveal 0.7s ease-out;
+}
+@keyframes area-reveal {
+  from {
+    transform: scale(0.9);
+    opacity: 0;
+    filter: blur(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .castle .fresh,
+  .castle.reveal svg {
+    animation: none;
+  }
+}
+html.reduce-motion .castle .fresh,
+html.reduce-motion .castle.reveal svg {
+  animation: none;
+}
+/* The lives counter carries a countdown: it keeps its width; the other counters shrink first. */
+.topbar .pill.lives {
+  flex-shrink: 0;
+}
+.topbar .pill.lives small {
+  overflow: visible;
+}
