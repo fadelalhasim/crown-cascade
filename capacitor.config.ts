@@ -10,6 +10,11 @@ const config: CapacitorConfig = {
   android: {
     backgroundColor: '#2d3fa6',
   },
+  plugins: {
+    // The WebView (v140+) reports the real safe areas through env(safe-area-inset-*)
+    // with viewport-fit=cover, which the game's CSS already uses.
+    SystemBars: { insetsHandling: 'native' },
+  },
 };
 
 export default config;
