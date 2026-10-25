@@ -1564,3 +1564,39 @@ html.reduce-motion .rotate-screen svg {
 html.reduce-motion .day.opening {
   animation: none;
 }
+
+/* ---------------------------------------------------------------- win streak */
+.streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  direction: ltr;
+}
+.streak i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  background: rgba(0, 0, 0, 0.25);
+}
+.streak i.on {
+  background: linear-gradient(#ffd23f, #ff7a1a);
+  border-color: #fff3b0;
+}
+.streak-btn {
+  background: linear-gradient(#8a6cff, #5a3fd6);
+  box-shadow: 0 4px 0 #3a2596;
+  color: #fff;
+  font-size: 18px;
+}
+.streak-row,
+.streak-warn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tasks li.current {
+  outline: 2px solid #ffe27a;
+}

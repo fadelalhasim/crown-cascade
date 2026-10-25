@@ -23,7 +23,7 @@ import { roadPath, type Pt } from './mapRoad';
 import { IMPORT_ERRORS, exportProgress, importProgress } from './progressCode';
 import { platform } from './platform';
 import { DAY, now as timeNow, shiftClock, untilMidnight } from './time';
-import { claimDaily, dailyReady, dailyUnlocked, touchPlayDay } from './meta';
+import { claimDaily, dailyReady, dailyUnlocked, streakGifts, streakLose, streakUnlocked, streakWin, touchPlayDay } from './meta';
 import { META, type Reward } from './economy';
 import { COMBO_FROM_LEVEL, COMBO_SCRIPT, boosterLessons, findCombo, scriptsFor, tutorialSeed, type Script } from './tutorial';
 
@@ -147,7 +147,25 @@ function renderHub(): void {
       b.onclick = () => (sfx.click(), openDaily());
       hub.append(b);
     }
+    if (streakUnlocked(save)) {
+      const s = document.createElement('button');
+      s.className = 'hub-btn streak-btn';
+      s.innerHTML = streakMeter();
+      s.onclick = () => (sfx.click(), openStreakInfo());
+      hub.append(s);
+    }
   }
+}
+
+function openStreakInfo(): void {
+  const rows = META.streakGifts
+    .slice(1)
+    .map((g, i) => `<li class="${save.streak === i + 1 ? 'current' : ''}"><span>${'🔥'.repeat(i + 1)}</span><b>${g.map((b) => BOOSTER_ICON[b]).join(' ')}</b></li>`)
+    .join('');
+  openModal(
+    `<h2>سلسلة الفوز</h2><p class="sub">${streakMeter()}</p><p class="sub small">كل فوز ورا بعض بيعطيك معززات مجانية ببداية المستوى الجاي. الخسارة أو الطلوع من المستوى بيرجّعها للصفر.</p><ul class="tasks">${rows}</ul>`,
+    [{ label: 'تمام', cls: 'gray', onClick: closeModal }],
+  );
 }
 
 /** A reward as short labels (coins, boosters, unlimited lives). */
@@ -863,7 +881,9 @@ function preLevel(id: number): void {
   const picked = new Set<BoosterKind>();
   const panel = openModal(
     `<h2>المستوى ${def.id}</h2><p class="sub">اجمع الأهداف قبل نفاد الحركات</p><div class="goal-preview"></div>` +
-      `<p class="sub">${def.moves} حركة</p><p class="sub small">معززات قبل البدء</p><div class="pre-boosters"></div><p class="sub small pre-note"></p>`,
+      `<p class="sub">${def.moves} حركة</p>` +
+      (streakUnlocked(save) ? `<p class="sub small streak-row">${streakMeter()} ${save.streak ? `هدية السلسلة: ${streakGifts(save).map((b) => BOOSTER_ICON[b]).join(' ')}` : 'اربح ورا بعض لتاخد معززات مجانية'}</p>` : '') +
+      `<p class="sub small">معززات قبل البدء</p><div class="pre-boosters"></div><p class="sub small pre-note"></p>`,
     [
       { label: 'العب!', cls: 'green big', onClick: () => (closeModal(), startLevel(def, [...picked])) },
       { label: 'رجوع', cls: 'gray', onClick: closeModal },
@@ -900,7 +920,9 @@ function startLevel(def: LevelDef, boosters: BoosterKind[], seen: readonly strin
   // booster unlocking here (a pre-level one arrives as a free gift on the board).
   const lessons = boosterLessons(def.id, seen, boosters);
   const scripts: Script[] = [...scriptsFor(def, seen), ...lessons.scripts];
-  const specials = [...(boosters as PreBooster[]), ...lessons.gifts];
+  const lessonLevel = scripts.some((s) => s.id.startsWith('level:'));
+  const streak = lessonLevel ? [] : (streakGifts(save) as PreBooster[]);
+  const specials = [...(boosters as PreBooster[]), ...lessons.gifts, ...streak];
   // If a lesson needs a particular first move, a deterministic seed search
   // finds a board that offers it (level data unchanged).
   const seed = tutorialSeed(def, scripts, specials);
@@ -1081,9 +1103,24 @@ function flyGoals(g: Game, e: Parameters<NonNullable<GameUI['goalFx']>>[1], befo
 /** Leaving a level that isn't won costs a life. */
 function abandonLevel(): void {
   loseLife(save, now());
+  streakLose(save);
   save.activeLevel = null;
   store(save);
+  lifeLost = true;
 }
+
+/** Set when a life was just lost, so the lives counter plays its calm animation when it's next on screen. */
+let lifeLost = false;
+
+/** The streak meter: a flame and one pip per step. */
+function streakMeter(): string {
+  const pips = Array.from({ length: META.streakMax }, (_, i) => `<i class="${i < save.streak ? 'on' : ''}"></i>`).join('');
+  return `<span class="streak" aria-label="سلسلة الفوز ${save.streak} من ${META.streakMax}"><span>🔥</span>${pips}</span>`;
+}
+
+/** A calm note shown before something that would end the streak (outside the board). */
+const streakWarning = () =>
+  save.streak > 0 && streakUnlocked(save) ? `<p class="sub small streak-warn">${streakMeter()} بتخسر سلسلة الفوز (${save.streak}/${META.streakMax})</p>` : '';
 
 const ui: GameUI = {
   hud(g) {
@@ -1194,6 +1231,7 @@ function commitWin(g: Game, stars: number): { id: number; best: number; unlocked
   const coins = coinsForStars(stars);
   save.coins += coins;
   save.activeLevel = null;
+  streakWin(save);
   store(save);
   const r = { id, best, unlocked, coins };
   wins.set(g, r);
@@ -1239,7 +1277,8 @@ function offerMoves(g: Game): void {
     `<div class="offer-chip"><b>+${n}</b><small>حركات</small></div><h2>كمّل المستوى!</h2>` +
       (afford
         ? `<p class="sub small">معك 🪙 ${save.coins}</p>`
-        : `<p class="sub small need">معك 🪙 ${save.coins} — ينقصك 🪙 ${price - save.coins}</p>`),
+        : `<p class="sub small need">معك 🪙 ${save.coins} — ينقصك 🪙 ${price - save.coins}</p>`) +
+      streakWarning(),
     [
       {
         label: afford ? `+${n} حركات · 🪙 ${price}` : `🪙 ${price} (غير كافية)`,
@@ -1527,7 +1566,7 @@ $('mute').onclick = () => {
 };
 $('pause').onclick = () => {
   sfx.click();
-  openModal('<h2>متوقف مؤقتاً</h2>', [
+  openModal('<h2>متوقف مؤقتاً</h2>' + (game && !game.ended ? streakWarning() : ''), [
     { label: 'متابعة', cls: 'green', onClick: closeModal },
     { label: 'الإعدادات', cls: 'purple', onClick: openSettings },
     {
