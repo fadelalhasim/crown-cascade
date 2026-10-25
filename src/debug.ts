@@ -24,6 +24,8 @@ export interface DebugDeps {
   game(): Game | null;
   /** The save's progress code, and applying one (validated; returns a summary or an error). */
   exportProgress(): string;
+  /** Meta loop test controls (fake clock, lives, streak). They change the save on purpose. */
+  meta: { advanceDay(): string; livesZero(): void; unlimited(minutes: number): void; streak(n: number): void; daily(): void };
   importProgress(code: string): unknown;
   /** Starts a real level with every tutorial it has, as if never seen. */
   playLevel(id: number): void;
@@ -358,6 +360,16 @@ export function initDebug(d: DebugDeps): void {
     paintPresets();
   });
   io.append(box);
+
+  // ---------------------------------------------------------------- meta loop
+  const mt = section('Meta loop (fake clock; changes the save)');
+  const mtOut = document.createElement('span');
+  button(mt, '+1 day', () => (mtOut.textContent = d.meta.advanceDay()));
+  button(mt, 'Daily popup', () => d.meta.daily());
+  button(mt, 'Lives = 0', () => d.meta.livesZero());
+  button(mt, '+30 min unlimited', () => d.meta.unlimited(30));
+  for (const n of [0, 1, 2, 3]) button(mt, `streak ${n}`, () => d.meta.streak(n));
+  mt.append(mtOut);
 
   // ---------------------------------------------------------------- save
   const sv = section('Save (progress code)');

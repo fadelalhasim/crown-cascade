@@ -5,7 +5,7 @@ import { AREAS, areaDone, areaSvg, currentArea } from './castle';
 import { ECONOMY, IN_LEVEL, PRE_LEVEL, coinsForStars, offerPrice, type BoosterKind } from './economy';
 import { Game, type GameUI, type TargetBooster } from './game';
 import { getLevel } from './levels';
-import { fillLives, formatCountdown, lives, loseLife, nextLifeIn } from './lives';
+import { fillLives, formatCountdown, grantUnlimited, lives, loseLife, nextLifeIn } from './lives';
 import { Renderer, drawBox, drawCarpet, drawGrass, drawTile } from './render';
 import { load, starsAvailable, store, type SaveData } from './save';
 import { settings } from './feel/settings';
@@ -22,7 +22,9 @@ import { TutorUI } from './tutorUI';
 import { roadPath, type Pt } from './mapRoad';
 import { IMPORT_ERRORS, exportProgress, importProgress } from './progressCode';
 import { platform } from './platform';
-import { now as timeNow } from './time';
+import { DAY, now as timeNow, shiftClock, untilMidnight } from './time';
+import { claimDaily, dailyReady, dailyUnlocked, touchPlayDay } from './meta';
+import { META, type Reward } from './economy';
 import { COMBO_FROM_LEVEL, COMBO_SCRIPT, boosterLessons, findCombo, scriptsFor, tutorialSeed, type Script } from './tutorial';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -107,6 +109,138 @@ function show(screen: Screen): void {
   }
   if (screen === 'home') renderHome();
   if (screen === 'map') renderMap();
+  if (screen !== 'play') {
+    renderHub();
+    touchPlayDay(save, now());
+    store(save);
+    setTimeout(autoDaily, 600);
+    setTimeout(pumpPopups, 400);
+  }
+}
+
+// ------------------------------------------------------------------ hub & daily rewards
+
+/** The day (local) the daily popup last opened by itself, so it opens at most once a day. */
+let dailyAutoDay = '';
+
+/** Once a day, on home or the map, the daily reward opens by itself (through the popup queue). */
+function autoDaily(): void {
+  if (game || !dailyReady(save, now())) return;
+  const today = new Date(now()).toDateString();
+  if (dailyAutoDay === today) return;
+  dailyAutoDay = today;
+  queuePopup(() => {
+    if (!game && dailyReady(save, now())) openDaily();
+  });
+}
+
+/** The hub on home and the map: the daily reward (badge when waiting). Castle and streak join later steps. */
+function renderHub(): void {
+  for (const id of ['home-hub', 'map-hub']) {
+    const hub = $(id);
+    hub.innerHTML = '';
+    if (dailyUnlocked(save)) {
+      const b = document.createElement('button');
+      b.className = 'hub-btn';
+      b.setAttribute('aria-label', 'الهدايا اليومية');
+      b.innerHTML = `<span>🎁</span>${dailyReady(save, now()) ? '<i class="badge"></i>' : ''}`;
+      b.onclick = () => (sfx.click(), openDaily());
+      hub.append(b);
+    }
+  }
+}
+
+/** A reward as short labels (coins, boosters, unlimited lives). */
+function rewardLabels(r: Reward): string[] {
+  const out: string[] = [];
+  if (r.coins) out.push(`🪙 ${r.coins}`);
+  for (const [k, n] of Object.entries(r.boosters ?? {})) out.push(`${BOOSTER_ICON[k as BoosterKind]} ${n}`);
+  if (r.unlimitedMinutes) out.push(`❤️∞ ${r.unlimitedMinutes >= 60 ? `${r.unlimitedMinutes / 60} س` : `${r.unlimitedMinutes} د`}`);
+  return out;
+}
+
+const BOOSTER_ICON: Record<BoosterKind, string> = { rocket: '🚀', bomb: '💣', light: '🌈', hammer: '🔨', arrow: '↔️', cannon: '↕️', shuffle: '🔀' };
+
+/** "05:12:30" until the next local midnight. */
+function untilTomorrow(): string {
+  const s = Math.ceil(untilMidnight(now()) / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/**
+ * The 7-day calendar. Claiming saves first (the reward is in the save before
+ * any animation), then the day opens and the items fly to their counters.
+ */
+function openDaily(): void {
+  const ready = dailyReady(save, now());
+  const next = save.daily.next;
+  const tiles = META.daily
+    .map((r, k) => {
+      const state = k < next ? 'claimed' : k === next && ready ? 'today' : 'future';
+      return `<div class="day ${state}${k === 6 ? ' chest' : ''}" data-day="${k}"><small>اليوم ${k + 1}</small><b>${k === 6 ? '👑' : k < next ? '✓' : '🎁'}</b><span>${rewardLabels(r).join('<br>')}</span></div>`;
+    })
+    .join('');
+  const panel = openModal(
+    `<h2>هدايا يومية</h2><p class="sub small daily-note">${ready ? 'هدية اليوم جاهزة!' : `الهدية الجاية بعد ${untilTomorrow()}`}</p><div class="daily-grid">${tiles}</div>`,
+    ready
+      ? [
+          { label: 'استلم الهدية', cls: 'green big', onClick: () => claimToday(panel) },
+          { label: 'لاحقاً', cls: 'gray', onClick: closeModal },
+        ]
+      : [{ label: 'تمام', cls: 'gray', onClick: closeModal }],
+  );
+}
+
+function claimToday(panel: HTMLElement): void {
+  const claim = claimDaily(save, now());
+  if (!claim) return;
+  store(save); // saved before any animation: closing the app now neither loses nor repeats it
+  renderHub();
+  const tile = panel.querySelector<HTMLElement>(`.day[data-day="${claim.day}"]`)!;
+  tile.classList.remove('today');
+  tile.classList.add('claimed', 'opening');
+  tile.querySelector('b')!.textContent = '✓';
+  sfx.gift();
+  settings.vibrate(FEEL.haptics.daily);
+  panel.querySelector('.daily-note')!.textContent = `الهدية الجاية بعد ${untilTomorrow()}`;
+  setActions([{ label: 'تمام', cls: 'green', onClick: closeModal }], closeModal);
+  flyReward(tile, claim.reward);
+}
+
+/** Reward items fly from [from] to their counters; each counter rolls up as they land. */
+function flyReward(from: HTMLElement, r: Reward): void {
+  const c = (el: Element): [number, number] => {
+    const b = el.getBoundingClientRect();
+    return [b.left + b.width / 2, b.top + b.height / 2];
+  };
+  const start = c(from);
+  let delay = 0;
+  const land = () => {
+    sfx.coin();
+    renderTopbar();
+  };
+  if (r.coins) {
+    const coin = renderer.sprites.particle('coin', '#ffcf3a');
+    const n = Math.min(8, Math.max(3, Math.round(r.coins / 25)));
+    for (let k = 0; k < n; k++) overlay.fly(coin, start, () => c($('coins')), 26, 20, delay + k * 0.06, land);
+    delay += 0.25;
+  }
+  if (r.unlimitedMinutes) {
+    overlay.fly(renderer.sprites.piece(0, 'none'), start, () => c($('lives')), 30, 22, delay, land);
+    delay += 0.2;
+  }
+  const target = $(!$('home').classList.contains('hidden') ? 'play-btn' : 'map-hub');
+  for (const k of Object.keys(r.boosters ?? {}) as BoosterKind[]) {
+    const img = k === 'hammer' || k === 'arrow' || k === 'cannon' ? renderer.sprites.tool(k) : renderer.sprites.piece(0, k === 'rocket' ? 'rocketH' : k === 'bomb' ? 'bomb' : k === 'light' ? 'light' : 'none');
+    overlay.fly(img, start, () => c(target), 34, 22, delay, () => {
+      sfx.coin();
+      springBounce(target, 4);
+    });
+    delay += 0.15;
+  }
+  overlay.burst(start[0], start[1], ['#ffe27a', '#ffffff', '#ff9ad8'], 22, 220, 0.7, 200);
 }
 
 function renderTopbar(): void {
@@ -330,6 +464,8 @@ function celebrateOnMap(party: NonNullable<typeof mapCelebration>, nodes: HTMLBu
   uiTimeline.at(t + M.drawTime, () => {
     if (node.isConnected) unlock();
   });
+  // Queued popups (area complete, daily reward) wait until the celebration has played.
+  celebratingUntil = performance.now() + (t + M.drawTime + 0.6) * 1000;
 }
 
 // ------------------------------------------------------------------ modal
@@ -377,20 +513,7 @@ function openModal(html: string, buttons: ModalButton[], opts: { back?: number |
   if ($('modal').classList.contains('hidden')) sfx.popup(true);
   panel.className = 'panel';
   panel.innerHTML = html;
-  const row = document.createElement('div');
-  row.className = 'modal-actions';
-  for (const b of buttons) {
-    const el = document.createElement('button');
-    el.className = `btn ${b.cls ?? 'gold'}`;
-    el.textContent = b.label;
-    el.disabled = !!b.disabled;
-    el.onclick = () => {
-      sfx.click();
-      b.onClick();
-    };
-    row.append(el);
-  }
-  panel.append(row);
+  panel.append(actionRow(buttons));
   // Restart the pop-in animation for every modal.
   panel.style.animation = 'none';
   void panel.offsetWidth;
@@ -405,6 +528,57 @@ function openModal(html: string, buttons: ModalButton[], opts: { back?: number |
 
 let closing: number | null = null;
 
+/** A popup's row of action buttons. */
+function actionRow(buttons: ModalButton[]): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'modal-actions';
+  for (const b of buttons) {
+    const el = document.createElement('button');
+    el.className = `btn ${b.cls ?? 'gold'}`;
+    el.textContent = b.label;
+    el.disabled = !!b.disabled;
+    el.onclick = () => {
+      sfx.click();
+      b.onClick();
+    };
+    row.append(el);
+  }
+  return row;
+}
+
+/** Swaps the open popup's buttons (and what back / a tap outside do) without reopening it. */
+function setActions(buttons: ModalButton[], close: () => void): void {
+  $('panel').querySelector('.modal-actions')?.replaceWith(actionRow(buttons));
+  modalBack = () => (sfx.click(), close());
+  modalOutside = true;
+}
+
+// ------------------------------------------------------------------ popup queue
+
+/**
+ * Popups that arrive while another is open, a level is played, a tutorial
+ * runs or the map is celebrating wait here and open one at a time, in order.
+ */
+const popupQueue: (() => void)[] = [];
+/** The map's win celebration runs until this time (performance.now ms). */
+let celebratingUntil = 0;
+
+function queuePopup(open: () => void): void {
+  popupQueue.push(open);
+  pumpPopups();
+}
+
+function pumpPopups(): void {
+  if (!popupQueue.length) return;
+  const wait = celebratingUntil - performance.now();
+  if (wait > 0) {
+    setTimeout(pumpPopups, wait + 50);
+    return;
+  }
+  if (!$('modal').classList.contains('hidden') || closing !== null || game || tutor.active) return;
+  popupQueue.shift()!();
+}
+
 /** Closes the dialog with a quick scale-out, then runs any queued follow-up. */
 function closeModal(): void {
   const modal = $('modal');
@@ -415,6 +589,7 @@ function closeModal(): void {
     modal.classList.remove('closing');
     modal.classList.add('hidden');
     next?.();
+    setTimeout(pumpPopups, 250);
   };
   if (modal.classList.contains('hidden')) return void next?.();
   sfx.popup(false);
@@ -1488,6 +1663,33 @@ if (import.meta.env.DEV || /[?&](debug|perf)\b/.test(location.search)) {
     sfx,
     game: () => game,
     exportProgress: () => exportProgress(save),
+    meta: {
+      // Debug only: the fake clock and meta states (the save is changed on purpose here).
+      advanceDay() {
+        shiftClock(DAY);
+        renderHub();
+        renderTopbar();
+        return new Date(now()).toDateString();
+      },
+      livesZero() {
+        save.unlimitedLivesUntilMs = null;
+        save.lives = 0;
+        save.refillStartMs = now();
+        store(save);
+        renderTopbar();
+      },
+      unlimited(minutes: number) {
+        grantUnlimited(save, now(), minutes);
+        store(save);
+        renderTopbar();
+      },
+      streak(n: number) {
+        save.streak = Math.max(0, Math.min(META.streakMax, n));
+        store(save);
+        renderHub();
+      },
+      daily: () => openDaily(),
+    },
     perfWin() {
       // The real win popup and its timeline, with nothing written to the save.
       const panel = openModal(
