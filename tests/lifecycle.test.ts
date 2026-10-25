@@ -69,7 +69,8 @@ describe('haptics are rate-limited', () => {
     const nav = globalThis.navigator as unknown as Record<string, unknown>;
     const had = Object.getOwnPropertyDescriptor(nav, 'vibrate');
     Object.defineProperty(nav, 'vibrate', { value: (p: unknown) => (calls.push(p), true), configurable: true });
-    let now = 1000;
+    // Start the fake clock after anything earlier tests vibrated with the real one.
+    let now = performance.now() + 60_000;
     const spy = vi.spyOn(performance, 'now').mockImplementation(() => now);
     settings.vibration = true;
     settings.vibrate([20, 40, 30]); // 90 ms

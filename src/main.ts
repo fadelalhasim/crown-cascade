@@ -21,6 +21,7 @@ import { Rng } from './rng';
 import { TutorUI } from './tutorUI';
 import { roadPath, type Pt } from './mapRoad';
 import { IMPORT_ERRORS, exportProgress, importProgress } from './progressCode';
+import { platform } from './platform';
 import { COMBO_FROM_LEVEL, COMBO_SCRIPT, boosterLessons, findCombo, scriptsFor, tutorialSeed, type Script } from './tutorial';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -340,8 +341,20 @@ interface ModalButton {
 
 let onModalClose: (() => void) | null = null;
 
-function openModal(html: string, buttons: ModalButton[]): HTMLElement {
+/** What the Android back button does in the open popup (null: nothing). */
+let modalBack: (() => void) | null = null;
+
+/**
+ * Opens a popup. [back] picks the button the Android back button presses:
+ * by default the first gray (cancel) button, or the only button; null makes
+ * back do nothing (choices that must be made on purpose, like the +moves offer).
+ */
+function openModal(html: string, buttons: ModalButton[], opts: { back?: number | null } = {}): HTMLElement {
   const panel = $('panel');
+  const gray = buttons.findIndex((b) => (b.cls ?? '').includes('gray'));
+  const backIndex = opts.back !== undefined ? opts.back : gray >= 0 ? gray : buttons.length === 1 ? 0 : null;
+  const backButton = backIndex === null ? null : buttons[backIndex];
+  modalBack = backButton && !backButton.disabled ? () => (sfx.click(), backButton.onClick()) : null;
   if (closing !== null) {
     clearTimeout(closing);
     closing = null;
@@ -1034,6 +1047,7 @@ function offerMoves(g: Game): void {
   );
   panel.classList.add('offer');
   $('modal').classList.add('offer');
+  modalBack = null; // the offer is answered on purpose, never by the back button
 }
 
 /** The offer was taken: the moves fly into the counter and play goes on. */
@@ -1313,8 +1327,45 @@ $('pause').onclick = () => {
         show('home');
       },
     },
-  ]);
+  ], { back: 0 });
 };
+
+// ------------------------------------------------------------------ Android back button & lifecycle
+
+/**
+ * Back never leaves by accident: in a popup it presses that popup's cancel;
+ * in a level it opens the pause menu (leaving from there costs a life, as
+ * always); on the map it goes home; at home it asks before closing the app.
+ */
+platform.onBack(() => {
+  const modal = $('modal');
+  if (!modal.classList.contains('hidden')) {
+    modalBack?.();
+    return true;
+  }
+  if (!$('play').classList.contains('hidden')) {
+    if (game?.inBonus) game.onTap([0, 0]); // skip the win bonus, as a tap does
+    else $('pause').click();
+    return true;
+  }
+  if (!$('map').classList.contains('hidden')) {
+    sfx.click();
+    show('home');
+    return true;
+  }
+  openModal('<h2>تطلع من اللعبة؟</h2><p class="sub small">تقدّمك محفوظ.</p>', [
+    { label: 'طلوع', cls: 'red', onClick: () => (closeModal(), platform.exit()) },
+    { label: 'لا، بضل', cls: 'gray', onClick: closeModal },
+  ]);
+  return true;
+});
+// Native pause/resume (the web build already gets these from visibilitychange).
+platform.onPause(() => store(save));
+platform.onResume(() => {
+  last = rawLast = performance.now();
+  renderTopbar();
+});
+platform.immersive();
 
 // Lives refill while the page is open (the count itself comes from saved times).
 setInterval(() => {
@@ -1453,7 +1504,8 @@ if (import.meta.env.DEV || /[?&](debug|perf)\b/.test(location.search)) {
 }
 
 // Installed app (PWA): a service worker keeps every file for offline play (release builds only).
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+// The APK bundles every file: no service worker there.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && !platform.native) {
   navigator.serviceWorker
     .register(`./sw.js?v=${__BUILD__}`)
     .then((reg) => {

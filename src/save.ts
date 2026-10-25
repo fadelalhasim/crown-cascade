@@ -1,6 +1,7 @@
 import { BOOSTERS, ECONOMY, type BoosterKind } from './economy';
 import { getLevel } from './levels';
 import { seenBefore } from './tutorial';
+import { platform } from './platform';
 
 export { BOOSTERS, type BoosterKind } from './economy';
 
@@ -143,7 +144,7 @@ export function decode(raw: string | null): SaveData {
 
 export function load(): SaveData {
   try {
-    return decode(localStorage.getItem(KEY));
+    return decode(platform.getItem(KEY));
   } catch {
     return defaults();
   }
@@ -151,7 +152,7 @@ export function load(): SaveData {
 
 export function store(data: SaveData): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(data));
+    platform.setItem(KEY, JSON.stringify(data));
   } catch {
     // Storage can be unavailable (private mode); progress just won't persist.
   }

@@ -1,5 +1,6 @@
 import { FEEL, type Quality } from './feelConfig';
 import type { FpsChoice } from './pacing';
+import { platform } from '../platform';
 
 /**
  * Feel/presentation settings. Stored under their own key so the game save
@@ -103,7 +104,7 @@ class Settings {
 
   load(): void {
     try {
-      const raw = localStorage.getItem(KEY);
+      const raw = platform.getItem(KEY);
       if (!raw) return;
       const s = JSON.parse(raw) as Partial<Stored>;
       if (s.quality && ['auto', 'high', 'medium', 'low'].includes(s.quality)) this.quality = s.quality;
@@ -135,7 +136,7 @@ class Settings {
       fps: this.fps,
     };
     try {
-      localStorage.setItem(KEY, JSON.stringify(s));
+      platform.setItem(KEY, JSON.stringify(s));
     } catch {
       /* storage full or blocked */
     }
@@ -189,7 +190,7 @@ class Settings {
     const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
     if (ua && !ua.hasBeenActive) return;
     try {
-      navigator.vibrate?.(pattern);
+      platform.vibrate(pattern);
     } catch {
       /* not supported */
     }
