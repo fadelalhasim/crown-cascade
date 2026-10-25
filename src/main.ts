@@ -522,7 +522,9 @@ function celebrateOnMap(party: NonNullable<typeof mapCelebration>, nodes: HTMLBu
     sfx.pathDraw();
   });
   uiTimeline.at(t + M.drawTime, () => {
-    if (node.isConnected) unlock();
+    if (!node.isConnected) return;
+    unlock();
+    renderHub(); // badges reflect the new level (streak, daily, castle)
   });
   // Queued popups (area complete, daily reward) wait until the celebration has played.
   celebratingUntil = performance.now() + (t + M.drawTime + 0.6) * 1000;
