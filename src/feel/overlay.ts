@@ -44,7 +44,7 @@ export class Overlay {
   }
 
   resize(): void {
-    this.dpr = Math.min(window.devicePixelRatio || 1, FEEL.quality.dprCap[settings.tier]);
+    this.dpr = Math.min(window.devicePixelRatio || 1, FEEL.quality.overlayDprCap[settings.tier]);
     this.canvas.width = Math.round(innerWidth * this.dpr);
     this.canvas.height = Math.round(innerHeight * this.dpr);
   }

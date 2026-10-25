@@ -324,6 +324,7 @@ export class Renderer {
     this.motions = [];
     for (const t of this.tiles.values()) this.pool.push(t);
     this.tiles.clear();
+    this.warmSprites(board);
     this.holes = board.cells.map((row) => row.map((c) => c.hole));
     this.jolt = board.cells.map((row) => row.map(() => 0));
     this.unroll = board.cells.map((row) => row.map(() => 1));
@@ -379,6 +380,24 @@ export class Renderer {
     this.floorDirty = true;
     this.floorTransform = '';
     this.particles.cap = settings.particleCap;
+    // A new scale empties the sprite cache: paint this board's sprites again now, not mid-play.
+    if (this.board) this.warmSprites(this.board);
+  }
+
+  /**
+   * Draws every sprite this board will need now (tile bodies with and
+   * without shadow, specials, the egg, obstacle states), so the first match
+   * or special never pays for painting it mid-play. A level start is a load.
+   */
+  private warmSprites(board: Board): void {
+    const S = this.sprites;
+    for (let color = 0; color < board.def.colors; color++) {
+      S.piece(color, 'none', false, true);
+      S.piece(color, 'none', false, false);
+    }
+    for (const sp of ['rocketH', 'rocketV', 'bomb', 'propeller', 'light'] as const) S.piece(0, sp);
+    S.piece(0, 'none', true, true);
+    S.glow();
   }
 
   private get margin(): number {

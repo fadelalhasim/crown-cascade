@@ -31,8 +31,14 @@ export const FEEL = {
     downAfter: 2.5,
     /** Seconds of fast frames before trying a higher tier again. */
     upAfter: 30,
-    /** Devicepixelratio cap per tier (sharpness vs fill rate). */
-    dprCap: { high: 2.5, medium: 2, low: 1.5 } as Record<Quality, number>,
+    /**
+     * Board canvas devicePixelRatio cap per tier (sharpness vs fill rate).
+     * Measured on a Redmi K40 Gaming (DPR 2.75): at 2.5 the high tier dropped
+     * frames in big combos; at 2.0 it held 60 fps with no visible difference.
+     */
+    dprCap: { high: 2, medium: 1.75, low: 1.5 } as Record<Quality, number>,
+    /** The full-screen effects canvas (soft sparkles, flying icons) needs far less. */
+    overlayDprCap: { high: 1.5, medium: 1.25, low: 1 } as Record<Quality, number>,
   },
 
   /** Frame pacing on high-refresh displays (see feel/pacing.ts). */

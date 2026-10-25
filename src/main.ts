@@ -1381,6 +1381,7 @@ window.addEventListener('pagehide', () => store(save));
 // ------------------------------------------------------------------ loop
 
 let last = performance.now();
+const modalEl = $('modal');
 /** Raw display frames (before pacing), to detect the screen's refresh rate. */
 const display = new PerfMonitor();
 let rawLast = 0;
@@ -1406,7 +1407,10 @@ function loop(time: number): void {
     touchAt = 0;
   }
   frameStats.push(real);
-  if (game) {
+  // A popup over the board (pause, settings, win, offer) freezes the game: the board is
+  // neither updated nor redrawn behind it, so the popup's own animations get the whole frame.
+  const covered = !modalEl.classList.contains('hidden') && !modalEl.classList.contains('closing');
+  if (game && !covered) {
     const dt = renderer.frame(real);
     game.update(dt);
     sfx.musicLayers(renderer.energy, renderer.tension);
@@ -1419,7 +1423,7 @@ function loop(time: number): void {
     }
   }
   // UI sequences and flights run on game time while a level is open (slow motion applies).
-  const uiDt = game ? renderer.clock.dt : Math.min(real, 0.05);
+  const uiDt = game && !covered ? renderer.clock.dt : Math.min(real, 0.05);
   uiTimeline.update(uiDt);
   overlay.update(uiDt);
   tutor.update(Math.min(real, 0.05));

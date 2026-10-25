@@ -1045,8 +1045,8 @@ html.reduce-motion .tutor.on .tutor-hand.tap {
 }
 @keyframes star-hit {
   40% {
+    /* transform only: composited by the GPU, nothing repainted per frame */
     transform: scale(1.35);
-    filter: brightness(1.6) drop-shadow(0 0 10px #ffe27a);
   }
 }
 .coin-total {
@@ -1410,4 +1410,37 @@ html.reduce-motion .rotate-screen svg {
   font-size: 16px;
   transform: translateX(-50%);
   pointer-events: none;
+}
+
+/* Top bar on narrow phones (392 px, any font): the counters shrink before anything overflows. */
+.topbar {
+  gap: 6px;
+}
+.topbar .pill {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 4px;
+  padding: 4px 9px 2px;
+  font-size: 18px;
+  white-space: nowrap;
+}
+.topbar .pill small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* GPU layers for what animates every frame (measured on a Redmi K40: without them the
+   win popup was fully re-rasterized each frame, ~1.1 s of GPU raster per 4 s). The panel
+   springs by transform without repainting; the rolling numbers repaint only themselves. */
+.panel,
+.win-stars i,
+.pill {
+  will-change: transform;
+}
+.win-score,
+.coin-total b,
+#score,
+#moves {
+  display: inline-block;
+  will-change: transform;
 }

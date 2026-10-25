@@ -538,6 +538,8 @@ export function initDebug(d: DebugDeps): void {
     return report;
   };
   (window as unknown as { __bench?: typeof runBenchmark }).__bench = runBenchmark;
+  // Single scenes for traces from chrome://inspect (the save is never touched by these).
+  (window as unknown as { __scene?: object }).__scene = { win: d.perfWin, map: d.perfMap, done: d.perfDone };
 
   const bench = section('Performance (real frames)');
   const benchOut = document.createElement('textarea');
