@@ -74,13 +74,14 @@ export const META = {
   dailyUnlockLevel: 4,
   /** A 7-day calendar; day 7 is the chest. Missed days don't reset it. */
   daily: [
-    { coins: 50 },
+    // Coins tuned by tests/economy.test.ts: ~40 a day, well under one +5 moves offer (100).
+    { coins: 30 },
     { boosters: { hammer: 1 } },
     { unlimitedMinutes: 30 },
-    { coins: 100 },
+    { coins: 50 },
     { boosters: { rocket: 1, bomb: 1 } },
-    { coins: 150 },
-    { coins: 200, boosters: { light: 1, shuffle: 1 }, unlimitedMinutes: 60 },
+    { coins: 80 },
+    { coins: 120, boosters: { light: 1, shuffle: 1 }, unlimitedMinutes: 60 },
   ] as Reward[],
   /** Win streak: unlocks with the first pre-level booster (the rocket). */
   streakUnlockLevel: 3,
