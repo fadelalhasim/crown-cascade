@@ -1,6 +1,7 @@
 import { BOOSTERS, ECONOMY, type BoosterKind } from './economy';
 import { getLevel } from './levels';
 import { seenBefore } from './tutorial';
+import { AREAS, areaDone } from './castle';
 import { platform } from './platform';
 
 export { BOOSTERS, type BoosterKind } from './economy';
@@ -33,9 +34,19 @@ export interface SaveData {
   lastSeenMs: number | null;
   /** The level being played; if the app reopens with this set, it was abandoned. */
   activeLevel: number | null;
+  /** v4: the daily reward calendar: the next day to claim (0-6), when the last claim was, full weeks done. */
+  daily: { next: number; lastClaimMs: number | null; weeks: number };
+  /** v4: consecutive wins (0..META.streakMax); a loss or quit resets it. */
+  streak: number;
+  /** v4: unlimited lives last until this time (ms), or null. */
+  unlimitedLivesUntilMs: number | null;
+  /** v4: castle areas whose completion reward was already given. */
+  castleRewarded: string[];
+  /** v4: play statistics. */
+  stats: { firstPlayMs: number | null; daysPlayed: number; lastPlayDay: number | null };
 }
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const KEY = 'crown-cascade-save-v1';
 
 export function defaults(): SaveData {
@@ -55,6 +66,11 @@ export function defaults(): SaveData {
     refillStartMs: null,
     lastSeenMs: null,
     activeLevel: null,
+    daily: { next: 0, lastClaimMs: null, weeks: 0 },
+    streak: 0,
+    unlimitedLivesUntilMs: null,
+    castleRewarded: [],
+    stats: { firstPlayMs: null, daysPlayed: 0, lastPlayDay: null },
   };
 }
 
@@ -84,6 +100,17 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
     if (Array.isArray(old.seenObstacles)) for (const ch of old.seenObstacles) if (typeof ch === 'string') ids.add(`obs:${ch}`);
     if (Array.isArray(old.seenTips)) for (const b of old.seenTips) if (typeof b === 'string') ids.add(`booster:${b}`);
     return { ...old, tutorials: [...ids] };
+  },
+  // v4 adds the daily loop. Castle areas already restored count as rewarded
+  // (their reward didn't exist yet, so nothing is paid twice or retroactively).
+  3: (old) => {
+    const tasks = new Set(Array.isArray(old.tasks) ? old.tasks.filter((t): t is string => typeof t === 'string') : []);
+    const seen = typeof old.lastSeenMs === 'number' ? old.lastSeenMs : null;
+    return {
+      ...old,
+      castleRewarded: AREAS.filter((a) => areaDone(a, tasks)).map((a) => a.id),
+      stats: { firstPlayMs: seen, daysPlayed: 0, lastPlayDay: null },
+    };
   },
 };
 
@@ -139,7 +166,28 @@ export function decode(raw: string | null): SaveData {
     refillStartMs: time(json.refillStartMs),
     lastSeenMs: time(json.lastSeenMs),
     activeLevel: Number.isInteger(json.activeLevel) ? (json.activeLevel as number) : null,
+    daily: decodeDaily(json.daily),
+    streak: Math.min(int(json.streak, 0), 3),
+    unlimitedLivesUntilMs: time(json.unlimitedLivesUntilMs),
+    castleRewarded: Array.isArray(json.castleRewarded) ? [...new Set(json.castleRewarded.filter((t): t is string => typeof t === 'string'))] : [],
+    stats: decodeStats(json.stats),
   };
+}
+
+function decodeDaily(v: unknown): SaveData['daily'] {
+  const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+  const next = Number.isInteger(o.next) && (o.next as number) >= 0 && (o.next as number) <= 6 ? (o.next as number) : 0;
+  const last = Number.isInteger(o.lastClaimMs) && (o.lastClaimMs as number) > 0 ? (o.lastClaimMs as number) : null;
+  const weeks = Number.isInteger(o.weeks) && (o.weeks as number) >= 0 ? (o.weeks as number) : 0;
+  return { next, lastClaimMs: last, weeks };
+}
+
+function decodeStats(v: unknown): SaveData['stats'] {
+  const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+  const first = Number.isInteger(o.firstPlayMs) && (o.firstPlayMs as number) > 0 ? (o.firstPlayMs as number) : null;
+  const days = Number.isInteger(o.daysPlayed) && (o.daysPlayed as number) >= 0 ? (o.daysPlayed as number) : 0;
+  const lastDay = Number.isInteger(o.lastPlayDay) ? (o.lastPlayDay as number) : null;
+  return { firstPlayMs: first, daysPlayed: days, lastPlayDay: lastDay };
 }
 
 export function load(): SaveData {

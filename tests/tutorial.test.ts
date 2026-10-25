@@ -151,7 +151,7 @@ function findOtherSwap(b: Board, x: Pos, y: Pos): [Pos, Pos] {
 describe('save v3: tutorials', () => {
   it('a fresh player has seen nothing', () => {
     expect(defaults().tutorials).toEqual([]);
-    expect(SAVE_VERSION).toBe(3);
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(3);
   });
 
   it('a v2 player keeps all progress and never sees lessons for levels already passed', () => {
@@ -166,7 +166,7 @@ describe('save v3: tutorials', () => {
       tasks: ['ground'],
     };
     const d = decode(JSON.stringify(v2));
-    expect(d.version).toBe(3);
+    expect(d.version).toBe(SAVE_VERSION);
     expect(d.level).toBe(10);
     expect(d.coins).toBe(1234);
     expect(d.levelStars).toEqual({ 1: 3, 2: 2 });
@@ -186,7 +186,7 @@ describe('save v3: tutorials', () => {
 
   it('a first-version save migrates through v2 to v3', () => {
     const d = decode(JSON.stringify({ level: 3, stars: 1, coins: 50 }));
-    expect(d.version).toBe(3);
+    expect(d.version).toBe(SAVE_VERSION);
     expect(d.level).toBe(3);
     expect(d.tutorials.sort()).toEqual(['level:1', 'level:2']);
   });

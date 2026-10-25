@@ -22,6 +22,7 @@ import { TutorUI } from './tutorUI';
 import { roadPath, type Pt } from './mapRoad';
 import { IMPORT_ERRORS, exportProgress, importProgress } from './progressCode';
 import { platform } from './platform';
+import { now as timeNow } from './time';
 import { COMBO_FROM_LEVEL, COMBO_SCRIPT, boosterLessons, findCombo, scriptsFor, tutorialSeed, type Script } from './tutorial';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -58,7 +59,8 @@ const syncMotionClass = () => document.documentElement.classList.toggle('reduce-
 syncMotionClass();
 settings.onChange(syncMotionClass);
 
-const now = () => Date.now();
+// One clock for everything timed (lives, daily rewards); the debug menu can shift it.
+const now = () => timeNow();
 
 const BOOSTER_INFO: Record<BoosterKind, { icon: string; name: string; hint: string }> = {
   rocket: { icon: '🚀', name: 'صاروخ', hint: 'اختره قبل المستوى فيظهر صاروخ على اللوحة من البداية' },

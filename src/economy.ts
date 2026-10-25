@@ -54,3 +54,41 @@ export const offerPrice = (used: number): number => {
 
 export const coinsForStars = (stars: number): number =>
   stars <= 0 ? 0 : ECONOMY.winCoins[Math.min(stars, ECONOMY.winCoins.length) - 1];
+
+// ---------------------------------------------------------------- the daily meta loop (Phase E)
+
+/** What a reward can hold (daily calendar days, the area-complete reward). */
+export interface Reward {
+  coins?: number;
+  boosters?: Partial<Record<BoosterKind, number>>;
+  /** Minutes of unlimited lives (added to any time left, up to the cap). */
+  unlimitedMinutes?: number;
+}
+
+/** Pre-level boosters a win streak hands out (same names as the pre-level boosters). */
+export type StreakGift = 'rocket' | 'bomb' | 'light';
+
+/** Every number of the daily loop; tuned by tests/economy.test.ts. */
+export const META = {
+  /** The daily calendar opens once the player has reached this level (after the first lessons). */
+  dailyUnlockLevel: 4,
+  /** A 7-day calendar; day 7 is the chest. Missed days don't reset it. */
+  daily: [
+    { coins: 50 },
+    { boosters: { hammer: 1 } },
+    { unlimitedMinutes: 30 },
+    { coins: 100 },
+    { boosters: { rocket: 1, bomb: 1 } },
+    { coins: 150 },
+    { coins: 200, boosters: { light: 1, shuffle: 1 }, unlimitedMinutes: 60 },
+  ] as Reward[],
+  /** Win streak: unlocks with the first pre-level booster (the rocket). */
+  streakUnlockLevel: 3,
+  /** Free boosters at the next level start for streak step 0..3. */
+  streakGifts: [[], ['rocket'], ['rocket', 'bomb'], ['rocket', 'bomb', 'light']] as StreakGift[][],
+  streakMax: 3,
+  /** Unlimited lives never stack beyond this many minutes ahead. */
+  unlimitedCapMinutes: 24 * 60,
+  /** Restoring a whole castle area. */
+  areaReward: { coins: 150, boosters: { hammer: 1 } } as Reward,
+} as const;

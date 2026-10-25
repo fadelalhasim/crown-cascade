@@ -1,4 +1,5 @@
-import { ECONOMY } from './economy';
+import { ECONOMY, META } from './economy';
+import { MINUTE, trustedNow } from './time';
 import type { SaveData } from './save';
 
 /**
@@ -6,23 +7,13 @@ import type { SaveData } from './save';
  * current countdown started; every read works out the refills since then,
  * so they are right after the page was closed or in the background.
  *
- * "Now" is never earlier than a time already seen: moving the device clock
- * back pauses refills instead of granting lives, and setting it right again
- * returns exactly to the honest state. A saved time more than two days ahead
- * (corrupted) is ignored so refills can't freeze forever.
+ * Time comes from the shared time service (src/time.ts): "now" is never
+ * earlier than a time already seen, so moving the device clock back pauses
+ * refills instead of granting lives, and setting it right again returns
+ * exactly to the honest state.
  */
 
 const PERIOD = () => ECONOMY.lifeRefillMinutes * 60_000;
-const MAX_REWIND = 2 * 24 * 3600_000;
-
-function trustedNow(d: SaveData, now: number): number {
-  const seen = d.lastSeenMs;
-  if (seen === null || now >= seen || seen - now > MAX_REWIND) {
-    d.lastSeenMs = now;
-    return now;
-  }
-  return seen;
-}
 
 /** Adds the lives refilled since the countdown started. */
 export function refill(d: SaveData, now: number): void {
@@ -42,7 +33,27 @@ export function refill(d: SaveData, now: number): void {
 
 export function lives(d: SaveData, now: number): number {
   refill(d, now);
-  return d.lives;
+  // While unlimited lives last, the player always has a full set.
+  return unlimitedLeft(d, now) > 0 ? ECONOMY.maxLives : d.lives;
+}
+
+/** Milliseconds of unlimited lives left (0 when none). */
+export function unlimitedLeft(d: SaveData, now: number): number {
+  const until = d.unlimitedLivesUntilMs;
+  if (until === null) return 0;
+  const left = until - trustedNow(d, now);
+  if (left <= 0) {
+    d.unlimitedLivesUntilMs = null;
+    return 0;
+  }
+  return left;
+}
+
+/** Adds [minutes] of unlimited lives on top of any left, never beyond the cap from now. */
+export function grantUnlimited(d: SaveData, now: number, minutes: number): void {
+  const t = trustedNow(d, now);
+  const from = Math.max(t, d.unlimitedLivesUntilMs ?? t);
+  d.unlimitedLivesUntilMs = Math.min(from + minutes * MINUTE, t + META.unlimitedCapMinutes * MINUTE);
 }
 
 /** Milliseconds until the next life, or null when full. */
@@ -54,6 +65,7 @@ export function nextLifeIn(d: SaveData, now: number): number | null {
 
 export function loseLife(d: SaveData, now: number): void {
   refill(d, now);
+  if (unlimitedLeft(d, now) > 0) return; // unlimited lives: nothing is spent
   if (d.lives <= 0) return;
   if (d.lives >= ECONOMY.maxLives) d.refillStartMs = trustedNow(d, now);
   d.lives--;
