@@ -343,18 +343,30 @@ let onModalClose: (() => void) | null = null;
 
 /** What the Android back button does in the open popup (null: nothing). */
 let modalBack: (() => void) | null = null;
+/** Whether a tap on the dimmed area outside the panel closes the popup (as back does). */
+let modalOutside = false;
+
+// Tap outside the popup → close it (only where back would close it too).
+$('modal').addEventListener('click', (e) => {
+  const modal = e.currentTarget as HTMLElement;
+  if (e.target !== modal || modal.classList.contains('closing') || !modalOutside) return;
+  modalBack?.();
+});
 
 /**
  * Opens a popup. [back] picks the button the Android back button presses:
  * by default the first gray (cancel) button, or the only button; null makes
  * back do nothing (choices that must be made on purpose, like the +moves offer).
  */
-function openModal(html: string, buttons: ModalButton[], opts: { back?: number | null } = {}): HTMLElement {
+function openModal(html: string, buttons: ModalButton[], opts: { back?: number | null; outside?: boolean } = {}): HTMLElement {
   const panel = $('panel');
   const gray = buttons.findIndex((b) => (b.cls ?? '').includes('gray'));
   const backIndex = opts.back !== undefined ? opts.back : gray >= 0 ? gray : buttons.length === 1 ? 0 : null;
   const backButton = backIndex === null ? null : buttons[backIndex];
   modalBack = backButton && !backButton.disabled ? () => (sfx.click(), backButton.onClick()) : null;
+  // A tap outside the panel does the same as back, for popups whose back is a plain
+  // cancel/close (a gray button), or when asked; never for the win screen or the offer.
+  modalOutside = opts.outside ?? gray >= 0;
   if (closing !== null) {
     clearTimeout(closing);
     closing = null;
@@ -465,6 +477,7 @@ function openSettings(): void {
       volume('المؤثرات الصوتية', 'sfx') +
       '</ul>',
     [{ label: 'تم', cls: 'green', onClick: closeModal }],
+    { outside: true },
   );
   panel.querySelectorAll<HTMLInputElement>('[data-vol]').forEach((input) => {
     const key = input.dataset.vol as 'music' | 'sfx';
@@ -1198,6 +1211,7 @@ function openTasks(): void {
   const panel = openModal(
     `<h2>مهام ${area.name}</h2><p class="sub">لديك ⭐ ${stars} — حتى 3 نجوم لكل مستوى</p><ul class="tasks">${rows}</ul>`,
     [{ label: 'إغلاق', cls: 'purple', onClick: closeModal }],
+    { outside: true },
   );
   panel.querySelectorAll<HTMLButtonElement>('[data-task]').forEach((btn) => {
     btn.onclick = () => {
@@ -1327,7 +1341,7 @@ $('pause').onclick = () => {
         show('home');
       },
     },
-  ], { back: 0 });
+  ], { back: 0, outside: true });
 };
 
 // ------------------------------------------------------------------ Android back button & lifecycle
