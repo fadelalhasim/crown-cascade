@@ -5,3 +5,14 @@ crown_cascade/build/
 crown_cascade/.dart_tool/
 crown_cascade/android/.gradle/
 *.log
+
+# Android (Phase D): local tool paths, builds and signing keys never go in git
+.android-tools.local.json
+android/local.properties
+android/app/build/
+android/build/
+android/.gradle/
+*.keystore
+*.jks
+*.apk
+*.aab

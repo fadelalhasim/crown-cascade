@@ -7,7 +7,11 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "apk:sync": "node scripts/android.mjs sync",
+    "apk:debug": "node scripts/android.mjs debug",
+    "apk:install": "node scripts/android.mjs install",
+    "apk:launch": "node scripts/android.mjs launch"
   },
   "devDependencies": {
     "@capacitor/cli": "8.5.3",
