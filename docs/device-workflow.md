@@ -57,8 +57,32 @@ Add `?perf` for the performance overlay, or `?debug` for the debug menu.
 4. Open the app from its icon. **Expected:** the home screen appears, and levels play with sound. On a first-ever offline launch the Lalezar font may be replaced by the Arabic system font in bold.
 5. **Update check:** build a new version, open the app with the cable connected. **Expected:** a small notice at the bottom says an update is ready. The update applies on the next launch, never in the middle of a level.
 
-## 7. APK (Phase D Steps 8–10)
-Commands are added here once the APK setup is approved.
+## 7. The Android app (APK)
+
+**Local tools** (nothing system-wide; the paths are in `.android-tools.local.json`, which stays out of git):
+- Android SDK `E:\AndroidSdk` (shared with Flutter).
+- JDK 21 `D:\CrownCascade-tools\jdk-21`.
+- Gradle cache `D:\CrownCascade-tools\gradle-home`.
+- `android/local.properties` holds `sdk.dir` (also out of git).
+
+**Build and install** (phone connected, USB debugging on; MIUI may ask to allow "Install via USB"):
+
+```powershell
+npm.cmd run apk:sync      # web build + copy into android/
+npm.cmd run apk:debug     # Gradle assembleDebug → android/app/build/outputs/apk/debug/app-debug.apk
+npm.cmd run apk:install   # adb install -r (keeps the save)
+npm.cmd run apk:launch    # opens the game on the phone
+```
+
+The first build downloads Gradle and the Android libraries (about 14 minutes). Later builds take about 30–45 s.
+
+**Debug the app from desktop Chrome:** `chrome://inspect` → under the phone, `com.hfadi.crowncascade` → `https://localhost/` → inspect. Debug builds allow WebView debugging. Navigate it to `https://localhost/?perf` for the overlay and the benchmark.
+
+**Move progress between copies** (each has its own save):
+1. In the source copy: Settings ⚙️ → نقل التقدّم (Move progress) → نسخ (Copy).
+2. In the app: Settings ⚙️ → استعادة التقدّم (Restore progress) → paste → تحقّق (Check) → استبدال (Replace).
+
+**The app's save** lives in Android's native storage (Capacitor Preferences). It survives force-closing the app and updating with `install -r` (both verified on the phone). **Uninstalling the app deletes it, so export a progress code first.**
 
 ---
 
@@ -69,4 +93,5 @@ Commands are added here once the APK setup is approved.
    - بالتيرمينال الثاني شغّل `& $adb reverse tcp:4173 tcp:4173`.
    - افتح `http://localhost:4173` بكروم عالجوال.
 3. **لتشوف شو بيصير جوّا الجوال:** افتح `chrome://inspect` بكروم عاللابتوب واضغط **inspect**.
-4. **قبل أي تجربة خذ نسخة من تقدّمك:** الإعدادات ⚙️ ← "نقل التقدّم" ← نسخ، واحفظ الرمز. كل نسخة من اللعبة (المتصفح، التطبيق المثبّت، الـAPK) إلها حفظ منفصل.
+4. **تطبيق الأندرويد:** شغّل `npm.cmd run apk:sync`، بعده `npm.cmd run apk:debug`، بعده `npm.cmd run apk:install`. لنقل تقدّمك: "نقل التقدّم" من النسخة القديمة، وبعدها "استعادة التقدّم" بالتطبيق.
+5. **قبل أي تجربة خذ نسخة من تقدّمك:** الإعدادات ⚙️ ← "نقل التقدّم" ← نسخ، واحفظ الرمز. كل نسخة من اللعبة (المتصفح، التطبيق المثبّت، الـAPK) إلها حفظ منفصل.
