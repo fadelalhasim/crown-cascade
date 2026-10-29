@@ -86,3 +86,10 @@ The `?perf` overlay measures it (pointer event → the frame that draws the pres
 
 ## Audio
 `latencyHint: 'interactive'` is set; the engine reports `baseLatency + outputLatency`. Tap-to-sound latency on this phone was not measured (the phone's audio can't be heard from here). It's in the owner's checklist.
+
+## Phase E additions
+The benchmark now also records **daily popup** and **castle build** sections (display only: no claim, no purchase).
+
+**Status: not measured on the phone.** The phone was unplugged during the final run, so the result of this section is missing. To measure it: connect the phone, open the app, navigate to `https://localhost/?perf` (or use `__bench()` from `chrome://inspect`), then press ▶ bench and compare with the win-screen and map-glide sections above.
+
+What can be said from the code: both scenes use the same techniques that fixed the win screen in Phase D (transform-only animation, GPU layers on popups, the board frozen under a popup), and the daily popup is a plain DOM popup with one grid.
