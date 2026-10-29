@@ -101,6 +101,9 @@ function show(screen: Screen): void {
   }
   sfx.music(screen === 'play' ? 'play' : screen === 'map' ? 'map' : 'home');
   $('topbar').classList.toggle('hidden', screen === 'play');
+  $('nav').classList.toggle('hidden', screen === 'play');
+  $('nav-home').classList.toggle('current', screen === 'home');
+  $('map-btn').classList.toggle('current', screen === 'map');
   if (screen !== 'play') {
     if (game) game.disposed = true;
     game = null;
@@ -136,6 +139,8 @@ function autoDaily(): void {
 
 /** The hub on home and the map: the daily reward (badge when waiting). Castle and streak join later steps. */
 function renderHub(): void {
+  $('nav-daily').classList.toggle('has-badge', dailyReady(save, now()));
+  $('nav-streak').classList.toggle('has-badge', false);
   for (const id of ['home-hub', 'map-hub']) {
     const hub = $(id);
     hub.innerHTML = '';
@@ -345,7 +350,9 @@ function renderHome(fresh?: string): void {
   const tasks = AREAS[cur].tasks;
   $('tasks-progress').textContent = `${tasks.filter((t) => done.has(t.id)).length}/${tasks.length}`;
   const shown = area.tasks;
-  ($('area-bar') as HTMLElement).style.width = `${(100 * shown.filter((t) => done.has(t.id)).length) / shown.length}%`;
+  const doneHere = shown.filter((t) => done.has(t.id)).length;
+  ($('area-bar') as HTMLElement).style.width = `${(100 * doneHere) / shown.length}%`;
+  $('area-count').textContent = `${doneHere}/${shown.length}`;
   $('tasks-btn').classList.toggle('has-badge', taskAffordable());
 }
 
@@ -1000,6 +1007,8 @@ function startLevel(def: LevelDef, boosters: BoosterKind[], seen: readonly strin
   store(save);
   show('play');
   $('level-label').textContent = `المستوى ${def.id}`;
+  // Scenery behind the board changes every level: garden, lake, palace hall, night.
+  $('play').dataset.theme = String(def.id % 4);
   goalsInFlight = [];
   rolledScore = 0;
   $('score').textContent = '0';
@@ -1597,7 +1606,7 @@ function areaCelebration(area: (typeof AREAS)[number]): void {
   sfx.win();
   settings.vibrate(FEEL.haptics.unlock);
   const panel = openModal(
-    `<div class="big-emoji">${next ? area.icon : '👑'}</div><h2>${next ? `اكتملت ${area.name}!` : 'اكتملت المملكة كلها!'}</h2>` +
+    `<div class="ribbon"><span>${next ? `اكتملت ${area.name}!` : 'اكتملت المملكة كلها!'}</span></div><div class="big-emoji">${next ? area.icon : '👑'}</div>` +
       `<div class="rewards area-reward">${rewardLabels(META.areaReward).map((l) => `<span>${l}</span>`).join('')}</div>` +
       (next ? `<p class="sub">انفتحت منطقة جديدة: ${next.icon} ${next.name}</p>` : '<p class="sub">تابع اللعب لجمع المزيد من النجوم</p>'),
     [
@@ -1695,6 +1704,17 @@ window.addEventListener('resize', () => {
 
 $('play-btn').onclick = () => (sfx.click(), preLevel(save.level));
 $('map-btn').onclick = () => (sfx.click(), show('map'));
+$('nav-home').onclick = () => (sfx.click(), show('home'));
+$('nav-daily').onclick = () => {
+  sfx.click();
+  if (dailyUnlocked(save)) openDaily();
+  else toast(`🎁 الهدايا اليومية بتنفتح بالمستوى ${META.dailyUnlockLevel}`, 2.5);
+};
+$('nav-streak').onclick = () => {
+  sfx.click();
+  if (streakUnlocked(save)) openStreakInfo();
+  else toast(`🔥 سلسلة الفوز بتنفتح بالمستوى ${META.streakUnlockLevel}`, 2.5);
+};
 $('map-back').onclick = () => (sfx.click(), show('home'));
 $('tasks-btn').onclick = () => (sfx.click(), openTasks());
 $('area-prev').onclick = () => browseArea(-1);

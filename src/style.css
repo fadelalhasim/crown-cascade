@@ -1707,3 +1707,382 @@ html.reduce-motion .castle.reveal svg {
 .topbar .pill.lives small {
   overflow: visible;
 }
+
+/* ================================================================ Royal look (Phase F)
+   A polished, chunky mobile look: a blue header with cream scroll panels, thick
+   gold-trimmed buttons, a bottom navigation bar and scenery behind the board.
+   Everything is drawn with CSS and the game's own art; no image files. */
+
+:root {
+  --gold: #f6c453;
+  --gold-dark: #a9640c;
+  --cream-1: #fbf3d6;
+  --cream-2: #ead9a6;
+  --ink: #3a2a12;
+  --blue-1: #3f78f0;
+  --blue-2: #2350c0;
+  --blue-3: #1a3a96;
+}
+
+/* ---- buttons: bright body, gold rim, a hard shadow and an inner highlight */
+.btn {
+  border: 4px solid var(--gold);
+  border-radius: 20px;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 0 2px rgba(0, 0, 0, 0.4);
+}
+.btn.green {
+  background: linear-gradient(#92f052, #43b82d 55%, #2f9a1f);
+  box-shadow: 0 5px 0 #7a4a06, inset 0 3px 0 rgba(255, 255, 255, 0.45);
+}
+.btn.gold,
+.btn.orange {
+  background: linear-gradient(#ffcf4a, #f59a1b 55%, #e07d0c);
+  box-shadow: 0 5px 0 #7a4a06, inset 0 3px 0 rgba(255, 255, 255, 0.45);
+}
+.btn.purple {
+  background: linear-gradient(#a98cff, #6d49e6 55%, #5636c4);
+  box-shadow: 0 5px 0 #43299e, inset 0 3px 0 rgba(255, 255, 255, 0.4);
+}
+.btn.red {
+  box-shadow: 0 5px 0 #96202d, inset 0 3px 0 rgba(255, 255, 255, 0.4);
+}
+.btn.gray {
+  border-color: #d9dfee;
+  box-shadow: 0 5px 0 #545b74, inset 0 3px 0 rgba(255, 255, 255, 0.35);
+}
+.btn.big {
+  font-size: 26px;
+}
+.icon-btn {
+  border: 3px solid var(--gold);
+  background: linear-gradient(var(--blue-1), var(--blue-2));
+  box-shadow: 0 4px 0 #12296b, inset 0 2px 0 rgba(255, 255, 255, 0.4);
+}
+
+/* ---- top bar: cream status pills */
+.topbar .pill {
+  background: linear-gradient(var(--cream-1), var(--cream-2));
+  border: 3px solid #d9a93a;
+  color: var(--ink);
+  text-shadow: none;
+  box-shadow: 0 3px 0 rgba(90, 50, 0, 0.35);
+}
+.topbar .pill span {
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.25));
+}
+.pill.lives.unlimited {
+  color: #fff;
+  background: linear-gradient(#ff7a8a, #b45cf0);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+}
+
+/* ---- popups: blue and gold, with a plaque title */
+.panel {
+  background: linear-gradient(#3f6fe0, #24409e 60%, #1c3380);
+  border: 5px solid var(--gold);
+  box-shadow: 0 0 0 3px var(--gold-dark), 0 14px 40px rgba(0, 0, 0, 0.5);
+}
+.panel h2 {
+  display: inline-block;
+  margin: 0 0 8px;
+  padding: 4px 26px 0;
+  border: 3px solid var(--gold);
+  border-radius: 14px;
+  background: linear-gradient(var(--blue-1), var(--blue-3));
+  box-shadow: 0 4px 0 rgba(8, 18, 70, 0.55), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  color: #fff;
+  text-shadow: 0 3px 0 #14308a;
+}
+.panel .modal-actions {
+  background: linear-gradient(rgba(36, 64, 158, 0), #24409e 28%);
+}
+.tasks li {
+  background: linear-gradient(var(--cream-1), var(--cream-2));
+  border: 2px solid #c99a35;
+  color: var(--ink);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25);
+}
+.tasks li.current {
+  outline: 3px solid #ff9a1b;
+}
+
+/* ---- ribbon banner ("area completed") */
+.ribbon {
+  position: relative;
+  display: inline-block;
+  margin: 6px 14px 10px;
+  padding: 6px 30px 2px;
+  background: linear-gradient(var(--blue-1), var(--blue-3));
+  border-top: 3px solid var(--gold);
+  border-bottom: 3px solid var(--gold);
+  color: #fff;
+  font-size: 28px;
+  text-shadow: 0 3px 0 #14308a;
+  box-shadow: 0 5px 0 rgba(8, 18, 70, 0.5);
+}
+.ribbon::before,
+.ribbon::after {
+  content: '';
+  position: absolute;
+  top: 10px;
+  width: 26px;
+  height: 100%;
+  background: linear-gradient(var(--blue-2), #162f7c);
+  border-top: 3px solid var(--gold);
+  border-bottom: 3px solid var(--gold);
+  z-index: -1;
+}
+.ribbon::before {
+  left: -22px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 30% 50%);
+}
+.ribbon::after {
+  right: -22px;
+  clip-path: polygon(0 0, 100% 0, 70% 50%, 100% 100%, 0 100%);
+}
+
+/* ---- play screen: header strip, cream scroll panels, an emblem medallion */
+.hud {
+  align-items: flex-end;
+  gap: 8px;
+  margin: calc(-1 * max(10px, env(safe-area-inset-top))) -12px 0;
+  padding: max(10px, env(safe-area-inset-top)) 12px 12px;
+  background: linear-gradient(#2f66e0, #1a3a96);
+  border-bottom: 4px solid var(--gold);
+  box-shadow: 0 5px 0 rgba(8, 18, 70, 0.4);
+}
+.hud-box {
+  position: relative;
+  padding: 18px 8px 6px;
+  border: 3px solid #c99a35;
+  border-radius: 14px;
+  background: linear-gradient(var(--cream-1), var(--cream-2));
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.6);
+  color: var(--ink);
+  min-height: 74px;
+}
+.hud-label {
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 16px 0;
+  border: 2px solid var(--gold);
+  border-radius: 10px;
+  background: linear-gradient(var(--blue-1), var(--blue-2));
+  color: #fff;
+  font-size: 14px;
+  opacity: 1;
+  white-space: nowrap;
+  text-shadow: 0 2px 0 #14308a;
+}
+.hud .goal b {
+  color: var(--ink);
+}
+.hud .goal.done b {
+  color: #2a9a2a;
+}
+.hud-medal {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 78px;
+  height: 90px;
+  margin-bottom: -2px;
+  border: 4px solid var(--gold);
+  border-radius: 40px 40px 14px 14px;
+  background: radial-gradient(circle at 50% 30%, #4a7af0, #1a2f7a);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), inset 0 0 0 3px rgba(8, 18, 70, 0.55);
+  overflow: hidden;
+}
+.hud-medal img {
+  width: 84%;
+  height: auto;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.3));
+}
+#moves {
+  color: #1e2d66;
+}
+#moves.low {
+  color: #d86a14;
+}
+#moves.last {
+  color: #d23a3a;
+}
+.score-row {
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+}
+
+/* ---- scenery behind the board (four themes, drawn with gradients) */
+#play {
+  background:
+    radial-gradient(ellipse at 50% 100%, rgba(255, 255, 255, 0.18), transparent 60%),
+    linear-gradient(#7ec8ff 0%, #bfe6ff 30%, #7ac74f 30.4%, #44a02e 100%);
+}
+#play[data-theme='1'] {
+  background: linear-gradient(#8ed0ff 0%, #cdeeff 24%, #35a9d8 24.4%, #1f86bd 52%, #cdbb8a 52.4%, #b9a46c 62%, #6cbc47 62.4%, #3f9a2c 100%);
+}
+#play[data-theme='2'] {
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 220, 140, 0.1) 0 12px, transparent 12px 60px),
+    linear-gradient(#7a1d2b 0%, #5a1020 55%, #e6c97e 55.4%, #d1ae5c 56.4%, #8c5a3a 56.8%, #6e4126 100%);
+}
+#play[data-theme='3'] {
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 2px, transparent 2px 38px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.14) 0 2px, transparent 2px 72px),
+    linear-gradient(#26305e, #141a3a);
+}
+
+/* ---- boosters: round, gold-ringed, with a count badge; the gear ends the row */
+.booster-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.booster,
+.round-btn {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  border: 4px solid var(--gold);
+  background: radial-gradient(circle at 50% 35%, #6bd44a, #2f9a1f 70%);
+  box-shadow: 0 4px 0 #6e4308, inset 0 0 0 3px rgba(8, 40, 8, 0.45), inset 0 3px 0 rgba(255, 255, 255, 0.35);
+  font-size: 28px;
+}
+.booster.locked {
+  background: radial-gradient(circle at 50% 35%, #b9c0d6, #7a83a0 70%);
+}
+.booster.active {
+  outline: 4px solid #fff;
+}
+.round-btn {
+  position: relative;
+  padding: 0;
+  background: radial-gradient(circle at 50% 35%, #4a86ff, #1f45b8 70%);
+  cursor: pointer;
+  color: #fff;
+  transition: transform 0.28s cubic-bezier(0.25, 1.9, 0.4, 1);
+}
+.round-btn:active {
+  transform: scale(0.94) translateY(2px);
+  transition-duration: 0.06s;
+}
+
+/* ---- home: a wide progress bar toward a reward, then the two big buttons */
+.home-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border: 4px solid var(--gold);
+  border-radius: 16px;
+  background: linear-gradient(#25479f, #1a3279);
+  box-shadow: 0 4px 0 rgba(8, 18, 70, 0.5);
+}
+.area-progress.wide {
+  position: relative;
+  flex: 1;
+  width: auto;
+  height: 22px;
+  border: 2px solid #12296b;
+  background: rgba(0, 0, 0, 0.45);
+}
+.area-progress.wide b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 400;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
+}
+.area-progress.wide i {
+  background: linear-gradient(#a6f060, #3db22a);
+}
+.reward-chest {
+  font-size: 30px;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.4));
+}
+.home-actions .btn {
+  min-height: 60px;
+}
+.hub {
+  display: none !important;
+}
+
+/* ---- bottom navigation (home and map) */
+#home,
+#map {
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+}
+.nav {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  align-items: flex-end;
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  background: linear-gradient(#2f66e0, #1a3a96);
+  border-top: 4px solid var(--gold);
+  box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.3);
+}
+.nav-tab {
+  position: relative;
+  flex: 1;
+  min-height: 56px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #cfe0ff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  transition: transform 0.28s cubic-bezier(0.25, 1.9, 0.4, 1);
+}
+.nav-tab:active {
+  transform: scale(0.92);
+  transition-duration: 0.06s;
+}
+.nav-tab .ico {
+  font-size: 26px;
+  line-height: 1.1;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.35));
+}
+.nav-tab.home {
+  color: #fff;
+}
+.nav-tab.home .ico {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  margin-top: -26px;
+  border: 4px solid var(--gold);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 30%, #6a9bff, #2350c0);
+  box-shadow: 0 4px 0 #0f2260, inset 0 3px 0 rgba(255, 255, 255, 0.35);
+  font-size: 32px;
+}
+.nav-tab.current:not(.home) {
+  color: #ffe27a;
+}
+.nav-tab.has-badge::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: calc(50% + 8px);
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #e0384a;
+}

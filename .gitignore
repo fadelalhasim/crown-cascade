@@ -17,3 +17,6 @@ android/.gradle/
 *.apk
 *.aab
 apk-out/
+
+# Reference screenshots (third-party, never bundled or committed)
+Pics/

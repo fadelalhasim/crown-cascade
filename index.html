@@ -21,23 +21,25 @@
         <div class="pill"><span>🪙</span><b id="coins">0</b></div>
         <div class="pill"><span>⭐</span><b id="stars">0</b></div>
         <button id="mute" class="icon-btn" aria-label="الصوت">🔊</button>
-        <button id="settings-btn" class="icon-btn" aria-label="الإعدادات">⚙️</button>
       </header>
 
       <section id="home" class="screen with-topbar">
         <h1 class="logo">Crown <span>Cascade</span></h1>
+        <div class="home-progress" aria-label="تقدّم ترميم المنطقة">
+          <div class="area-progress wide"><i id="area-bar"></i><b id="area-count"></b></div>
+          <span class="reward-chest" aria-hidden="true">🎁</span>
+        </div>
         <div class="area-head">
           <button id="area-prev" class="icon-btn" aria-label="المنطقة السابقة">›</button>
-          <div class="area-title"><h2 id="area-name" class="area-name"></h2><div class="area-progress" aria-hidden="true"><i id="area-bar"></i></div></div>
+          <div class="area-title"><h2 id="area-name" class="area-name"></h2></div>
           <button id="area-next" class="icon-btn" aria-label="المنطقة التالية">‹</button>
         </div>
         <div id="castle" class="castle"></div>
         <div id="home-hub" class="hub"></div>
         <div class="home-actions">
-          <button id="tasks-btn" class="btn purple">المهام <small id="tasks-progress"></small></button>
-          <button id="map-btn" class="btn gold">الخريطة 🗺️</button>
+          <button id="play-btn" class="btn green big">المستوى 1</button>
+          <button id="tasks-btn" class="btn orange big">المهام <small id="tasks-progress"></small></button>
         </div>
-        <button id="play-btn" class="btn green big wide">المستوى 1</button>
       </section>
 
       <section id="map" class="screen with-topbar hidden">
@@ -51,11 +53,11 @@
 
       <section id="play" class="screen hidden">
         <header class="hud">
-          <button id="pause" class="icon-btn" aria-label="إيقاف مؤقت">⏸</button>
           <div class="hud-box hud-goals">
             <div class="hud-label" id="level-label">المستوى</div>
             <div id="goals" class="goals"></div>
           </div>
+          <div class="hud-medal" aria-hidden="true"><img src="./icon-192.png" alt="" /></div>
           <div class="hud-box hud-moves">
             <div class="hud-label">الحركات</div>
             <b id="moves">0</b>
@@ -67,8 +69,19 @@
           <div id="almost" class="almost-goals hidden" aria-hidden="true"></div>
           <button id="skip-hint" class="skip-hint hidden">اضغط للتخطي ⏩</button>
         </div>
-        <footer id="boosters" class="boosters"></footer>
+        <footer class="booster-bar">
+          <div id="boosters" class="boosters"></div>
+          <button id="pause" class="round-btn" aria-label="إيقاف مؤقت">⚙️</button>
+        </footer>
       </section>
+
+      <nav id="nav" class="nav hidden" aria-label="التنقّل">
+        <button id="map-btn" class="nav-tab"><span class="ico">🗺️</span>الخريطة</button>
+        <button id="nav-daily" class="nav-tab"><span class="ico">🎁</span>الهدايا</button>
+        <button id="nav-home" class="nav-tab home"><span class="ico">🏰</span>الرئيسية</button>
+        <button id="nav-streak" class="nav-tab"><span class="ico">🔥</span>السلسلة</button>
+        <button id="settings-btn" class="nav-tab"><span class="ico">⚙️</span>الإعدادات</button>
+      </nav>
 
       <div id="tutor" class="tutor hidden" aria-hidden="true"></div>
       <div class="rotate-screen" role="alert">

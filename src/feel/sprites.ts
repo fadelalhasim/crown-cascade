@@ -309,25 +309,33 @@ export class Sprites {
     const ctx = c.getContext('2d')!;
     ctx.scale(this.dpr, this.dpr);
     ctx.translate(pad, pad);
-    // Shadow + frame behind playable cells.
-    ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-    ctx.shadowBlur = s * 0.35;
-    ctx.shadowOffsetY = s * 0.15;
-    ctx.fillStyle = 'rgba(20, 28, 90, 0.55)';
-    for (let r = 0; r < rows; r++) {
-      for (let col = 0; col < cols; col++) {
-        if (holes[r][col]) continue;
-        roundRect(ctx, col * s - 2, r * s - 2, s + 4, s + 4, s * 0.2);
-        ctx.fill();
+    // A thick gold frame around the playable cells (dark gold edge, bright gold face), with a drop shadow.
+    const frame = (grow: number, color: string, shadow: boolean) => {
+      ctx.save();
+      if (shadow) {
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.4)';
+        ctx.shadowBlur = s * 0.35;
+        ctx.shadowOffsetY = s * 0.15;
       }
-    }
-    ctx.restore();
+      ctx.fillStyle = color;
+      for (let r = 0; r < rows; r++) {
+        for (let col = 0; col < cols; col++) {
+          if (holes[r][col]) continue;
+          roundRect(ctx, col * s - grow, r * s - grow, s + 2 * grow, s + 2 * grow, s * 0.22);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    };
+    frame(s * 0.13, '#a9640c', true);
+    frame(s * 0.09, '#f5b32f', false);
+    frame(s * 0.04, '#d8902a', false);
+    // Soft periwinkle cells, a checkerboard of two close tones (tiles stand out with their dark outlines).
     for (let r = 0; r < rows; r++) {
       for (let col = 0; col < cols; col++) {
         if (holes[r][col]) continue;
-        ctx.fillStyle = (r + col) % 2 ? 'rgba(38, 50, 138, 0.92)' : 'rgba(54, 70, 172, 0.92)';
-        roundRect(ctx, col * s + 1, r * s + 1, s - 2, s - 2, s * 0.14);
+        ctx.fillStyle = (r + col) % 2 ? '#8f9be2' : '#a1acea';
+        roundRect(ctx, col * s + 1, r * s + 1, s - 2, s - 2, s * 0.12);
         ctx.fill();
       }
     }
