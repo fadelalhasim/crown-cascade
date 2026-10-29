@@ -32,6 +32,9 @@ export interface DebugDeps {
   /** Benchmark scenes that never touch the save: the win screen and the map celebration. */
   perfWin(): void;
   perfMap(): void;
+  /** Phase E scenes, display only (no claim, no purchase): the daily popup and a castle part building in. */
+  perfDaily(): void;
+  perfCastle(): void;
   /** Closes popups and returns home (after the benchmark). */
   perfDone(): void;
   /** Snapshot and restore of the whole save (the benchmark's sandbox). */
@@ -506,6 +509,12 @@ export function initDebug(d: DebugDeps): void {
     perf.begin(`${label} map glide`);
     d.perfMap();
     await frames(Math.round(perf.refreshHz * 3.5));
+    perf.begin(`${label} daily popup`);
+    d.perfDaily();
+    await frames(Math.round(perf.refreshHz * 2));
+    perf.begin(`${label} castle build`);
+    d.perfCastle();
+    await frames(Math.round(perf.refreshHz * 2));
     perf.end();
     d.perfDone();
   };
@@ -551,7 +560,7 @@ export function initDebug(d: DebugDeps): void {
   };
   (window as unknown as { __bench?: typeof runBenchmark }).__bench = runBenchmark;
   // Single scenes for traces from chrome://inspect (the save is never touched by these).
-  (window as unknown as { __scene?: object }).__scene = { win: d.perfWin, map: d.perfMap, done: d.perfDone };
+  (window as unknown as { __scene?: object }).__scene = { win: d.perfWin, map: d.perfMap, daily: d.perfDaily, castle: d.perfCastle, done: d.perfDone };
 
   const bench = section('Performance (real frames)');
   const benchOut = document.createElement('textarea');

@@ -1883,6 +1883,31 @@ if (import.meta.env.DEV || /[?&](debug|perf)\b/.test(location.search)) {
       panel.classList.add('win');
       winSequence(panel, 3, 12345, 0);
     },
+    perfDaily() {
+      closeModal();
+      show('home');
+      openDaily(); // the claim button is never pressed here
+    },
+    perfCastle() {
+      closeModal();
+      show('home');
+      // Replays the latest built part with flying stars and dust; nothing is spent.
+      const last = save.tasks[save.tasks.length - 1];
+      const c = (el: Element): [number, number] => {
+        const b = el.getBoundingClientRect();
+        return [b.left + b.width / 2, b.top + b.height / 2];
+      };
+      const star = renderer.sprites.particle('star', '#ffd23f');
+      for (let k = 0; k < 3; k++) overlay.fly(star, c($('stars')), () => c($('castle')), 28, 18, k * 0.08);
+      setTimeout(() => {
+        renderHome(last);
+        const part = $('castle').querySelector('.fresh');
+        if (part) {
+          const b = part.getBoundingClientRect();
+          overlay.burst(b.left + b.width / 2, b.bottom - 4, ['#e3cf9f', '#c4a873', '#ffffff'], 20, 160, 0.7, 260);
+        }
+      }, 500);
+    },
     perfMap() {
       closeModal();
       mapCelebration = { id: Math.max(1, save.level), before: 0, after: 3, unlocked: true };
