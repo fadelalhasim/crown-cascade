@@ -1,6 +1,12 @@
 import type { Special } from './board';
+import { PIECE_ART, artImage, drawArt } from './artImages';
 
-/** Every piece of art, drawn with Canvas paths (no image files). Cached into sprites by feel/sprites.ts. */
+/**
+ * Almost all art is drawn with Canvas paths. Five icons (three tiles, the one-hit
+ * crate and the propeller) are bitmaps from artImages.ts, and each of those
+ * functions keeps its own drawing for when the bitmap is not available.
+ * Cached into sprites by feel/sprites.ts.
+ */
 
 export type Ctx = CanvasRenderingContext2D;
 
@@ -84,6 +90,8 @@ export const SHAPES: ((ctx: Ctx, r: number) => void)[] = [
 ];
 
 export function drawPiece(ctx: Ctx, color: number, r: number): void {
+  const art = artImage(PIECE_ART[((color % 6) + 6) % 6]);
+  if (art) return drawArt(ctx, art, r * 2.3);
   const sw = PALETTE[color % PALETTE.length];
   const shape = SHAPES[color % SHAPES.length];
   const g = ctx.createRadialGradient(-r * 0.35, -r * 0.45, r * 0.1, 0, 0, r * 1.25);
@@ -269,6 +277,14 @@ export function drawBomb(ctx: Ctx, r: number): void {
 }
 
 export function drawPropeller(ctx: Ctx, r: number, time: number): void {
+  const art = artImage('pinwheel');
+  if (art) {
+    ctx.save();
+    ctx.rotate(time * 3);
+    drawArt(ctx, art, r * 2.5);
+    ctx.restore();
+    return;
+  }
   ctx.save();
   ctx.rotate(time * 3);
   for (let k = 0; k < 3; k++) {
@@ -599,6 +615,14 @@ export function drawTile(
 }
 
 export function drawBox(ctx: Ctx, x: number, y: number, s: number, hp: number): void {
+  const art = hp < 2 ? artImage('thornKnot') : null;
+  if (art) {
+    ctx.save();
+    ctx.translate(x + s / 2, y + s / 2);
+    drawArt(ctx, art, s * 0.98);
+    ctx.restore();
+    return;
+  }
   const p = s * 0.05;
   const w = s - 2 * p;
   const g = ctx.createLinearGradient(0, y, 0, y + s);

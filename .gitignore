@@ -20,3 +20,6 @@ apk-out/
 
 # Reference screenshots (third-party, never bundled or committed)
 Pics/
+
+# Art-guide contact sheet the five bitmap icons were cut from (source only, never bundled)
+pics1/
