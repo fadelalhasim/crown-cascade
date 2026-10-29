@@ -148,7 +148,7 @@ function renderHub(): void {
       const b = document.createElement('button');
       b.className = 'hub-btn';
       b.setAttribute('aria-label', 'الهدايا اليومية');
-      b.innerHTML = `<span>🎁</span>${dailyReady(save, now()) ? '<i class="badge"></i>' : ''}`;
+      b.innerHTML = `<span>🎁</span><small>الهدية</small>${dailyReady(save, now()) ? '<i class="badge"></i>' : ''}`;
       b.onclick = () => (sfx.click(), openDaily());
       hub.append(b);
     }
@@ -156,7 +156,7 @@ function renderHub(): void {
       const c = document.createElement('button');
       c.className = 'hub-btn';
       c.setAttribute('aria-label', 'مهمة القلعة جاهزة');
-      c.innerHTML = '<span>🏰</span><i class="badge"></i>';
+      c.innerHTML = '<span>🏰</span><small>ترميم</small><i class="badge"></i>';
       c.onclick = () => {
         sfx.click();
         if ($('home').classList.contains('hidden')) show('home');
@@ -342,6 +342,7 @@ function renderHome(fresh?: string): void {
   const cur = currentArea(done);
   if (viewArea < 0 || viewArea > cur || fresh) viewArea = cur;
   const area = AREAS[viewArea];
+  $('home').dataset.area = area.id; // each area has its own sky/ground colors behind the room
   $('castle').innerHTML = areaSvg(area, done, fresh);
   $('area-name').textContent = `${area.icon} ${area.name}${areaDone(area, done) ? ' ✓' : ''}`;
   ($('area-prev') as HTMLButtonElement).disabled = viewArea === 0;
