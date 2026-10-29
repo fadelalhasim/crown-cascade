@@ -2162,3 +2162,27 @@ html.reduce-motion .castle.reveal svg {
 #home-hub .hub-btn .streak span {
   font-size: 22px;
 }
+
+/* ---- the queen (original character) */
+.hud-medal svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.3));
+}
+.hud-medal {
+  align-items: end;
+}
+.mascot-big {
+  width: 150px;
+  height: 165px;
+  margin: -4px auto 0;
+  filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.3));
+}
+.mascot-big.small {
+  width: 96px;
+  height: 106px;
+}
+.mascot-big svg {
+  width: 100%;
+  height: 100%;
+}

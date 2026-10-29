@@ -20,6 +20,7 @@ import { pacer, type FpsChoice } from './feel/pacing';
 import { Rng } from './rng';
 import { TutorUI } from './tutorUI';
 import { roadPath, type Pt } from './mapRoad';
+import { mascot, type Mood } from './mascot';
 import { IMPORT_ERRORS, exportProgress, importProgress } from './progressCode';
 import { platform } from './platform';
 import { DAY, now as timeNow, shiftClock, trustedNow, untilMidnight } from './time';
@@ -1227,6 +1228,7 @@ const ui: GameUI = {
     moves.textContent = String(g.moves);
     moves.classList.toggle('low', g.moves <= FEEL.moves.warnAt && g.moves > 1);
     renderer.tensionTarget = !g.ended && g.moves <= FEEL.react.tensionAt ? 1 : 0;
+    setMedal(!g.ended && g.moves <= FEEL.react.tensionAt ? 'wow' : 'happy');
     moves.classList.toggle('last', g.moves === 1);
     if (lastMoves !== g.moves) {
       if (lastMoves !== -1) bump(moves);
@@ -1286,7 +1288,7 @@ const ui: GameUI = {
     const starRow = [1, 2, 3].map((i) => `<i class="${i <= stars ? 'on' : ''}" style="--i: ${i - 1}">★</i>`).join('');
     const gained = Math.max(0, stars - best);
     const panel = openModal(
-      `<h2>أحسنت!</h2><div class="win-stars">${starRow}</div><p class="sub">النقاط: <b class="win-score">0</b></p>` +
+      `<div class="mascot-big">${mascot('cheer')}</div><h2>أحسنت!</h2><div class="win-stars">${starRow}</div><p class="sub">النقاط: <b class="win-score">0</b></p>` +
         `<div class="rewards">${gained ? `<span>⭐ ${gained}+</span>` : ''}<span class="coin-reward">🪙 ${coins}+</span></div>` +
         `<div class="coin-total">🪙 <b>${save.coins - coins}</b></div>` +
         `<p class="sub small">النجوم حسب الحركات المتبقية عند إنهاء الأهداف</p>`,
@@ -1313,6 +1315,15 @@ const ui: GameUI = {
     outOfMoves(g);
   },
 };
+
+/** The queen in the header medallion; redrawn only when her mood changes. */
+let medalMood: Mood | null = null;
+function setMedal(mood: Mood): void {
+  if (mood === medalMood) return;
+  medalMood = mood;
+  $('hud-medal').innerHTML = mascot(mood, 'bust');
+}
+setMedal('happy');
 
 /** What a win changed, kept per game so it is written exactly once. */
 const wins = new WeakMap<Game, { id: number; best: number; unlocked: boolean; coins: number }>();
@@ -1372,7 +1383,7 @@ function offerMoves(g: Game): void {
   const afford = save.coins >= price;
   const n = ECONOMY.extraMoves;
   const panel = openModal(
-    `<div class="offer-chip"><b>+${n}</b><small>حركات</small></div><h2>كمّل المستوى!</h2>` +
+    `<div class="mascot-big small">${mascot('wow')}</div><div class="offer-chip"><b>+${n}</b><small>حركات</small></div><h2>كمّل المستوى!</h2>` +
       (afford
         ? `<p class="sub small">معك 🪙 ${save.coins}</p>`
         : `<p class="sub small need">معك 🪙 ${save.coins} — ينقصك 🪙 ${price - save.coins}</p>`) +
@@ -1607,7 +1618,7 @@ function areaCelebration(area: (typeof AREAS)[number]): void {
   sfx.win();
   settings.vibrate(FEEL.haptics.unlock);
   const panel = openModal(
-    `<div class="ribbon"><span>${next ? `اكتملت ${area.name}!` : 'اكتملت المملكة كلها!'}</span></div><div class="big-emoji">${next ? area.icon : '👑'}</div>` +
+    `<div class="ribbon"><span>${next ? `اكتملت ${area.name}!` : 'اكتملت المملكة كلها!'}</span></div><div class="mascot-big">${mascot('cheer')}</div>` +
       `<div class="rewards area-reward">${rewardLabels(META.areaReward).map((l) => `<span>${l}</span>`).join('')}</div>` +
       (next ? `<p class="sub">انفتحت منطقة جديدة: ${next.icon} ${next.name}</p>` : '<p class="sub">تابع اللعب لجمع المزيد من النجوم</p>'),
     [
