@@ -1267,6 +1267,13 @@ const ui: GameUI = {
   moveStart() {
     tutor.moveStart();
   },
+  cheer(g) {
+    if (g !== game) return;
+    // She winks at a chain for a moment, then goes back to how the moves say she feels.
+    setMedal('wink');
+    window.clearTimeout(cheerTimer);
+    cheerTimer = window.setTimeout(() => game && ui.hud(game), 1300);
+  },
   turnEnd(g) {
     if (g !== game) return;
     tutor.turnEnd(g);
@@ -1324,6 +1331,7 @@ function setMedal(mood: Mood): void {
   $('hud-medal').innerHTML = mascot(mood, 'bust');
 }
 setMedal('happy');
+let cheerTimer = 0;
 
 /** What a win changed, kept per game so it is written exactly once. */
 const wins = new WeakMap<Game, { id: number; best: number; unlocked: boolean; coins: number }>();
@@ -1612,13 +1620,20 @@ function buildTask(id: string, cost: number, area: (typeof AREAS)[number], areaC
   setCounter($('stars'), starsAvailable(save));
 }
 
+/** A golden trumpet (the fanfare over the "area completed" ribbon); the second is mirrored by CSS. */
+const TRUMPET =
+  '<svg viewBox="0 0 80 50" xmlns="http://www.w3.org/2000/svg"><g stroke="#a9640c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">' +
+  '<path d="M6 26 H44" fill="none" stroke-width="7"/><path d="M6 26 H44" fill="none" stroke="#ffd23f" stroke-width="3.5"/>' +
+  '<path d="M44 20 L74 4 V48 L44 32 Z" fill="#ffd23f"/><ellipse cx="74" cy="26" rx="4" ry="22" fill="#f0a81e"/>' +
+  '<rect x="18" y="20" width="6" height="12" rx="2" fill="#f0a81e"/></g></svg>';
+
 /** A whole area restored: a celebration, its reward flying to the counters, then the next area. */
 function areaCelebration(area: (typeof AREAS)[number]): void {
   const next = AREAS[AREAS.indexOf(area) + 1];
   sfx.win();
   settings.vibrate(FEEL.haptics.unlock);
   const panel = openModal(
-    `<div class="ribbon"><span>${next ? `اكتملت ${area.name}!` : 'اكتملت المملكة كلها!'}</span></div><div class="mascot-big">${mascot('cheer')}</div>` +
+    `<div class="fanfare" aria-hidden="true">${TRUMPET}${TRUMPET}</div><div class="ribbon"><span>${next ? `اكتملت ${area.name}!` : 'اكتملت المملكة كلها!'}</span></div><div class="mascot-big">${mascot('cheer')}</div>` +
       `<div class="rewards area-reward">${rewardLabels(META.areaReward).map((l) => `<span>${l}</span>`).join('')}</div>` +
       (next ? `<p class="sub">انفتحت منطقة جديدة: ${next.icon} ${next.name}</p>` : '<p class="sub">تابع اللعب لجمع المزيد من النجوم</p>'),
     [

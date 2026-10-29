@@ -1,4 +1,5 @@
 /** The castle the player restores with stars earned from levels. */
+import { LIBRARY_BACKDROP, LIBRARY_PARTS, LIBRARY_TASKS, TREASURY_BACKDROP, TREASURY_PARTS, TREASURY_TASKS } from './rooms';
 
 export interface Task {
   id: string;
@@ -388,6 +389,8 @@ export const AREAS: Area[] = [
   { id: 'garden', name: 'حديقة الملك', icon: '🌷', tasks: GARDEN_TASKS, parts: GARDEN_PARTS, backdrop: GARDEN_BACKDROP },
   { id: 'harbor', name: 'الميناء', icon: '⚓', tasks: HARBOR_TASKS, parts: HARBOR_PARTS, backdrop: HARBOR_BACKDROP },
   { id: 'throne', name: 'قاعة العرش', icon: '👑', tasks: THRONE_TASKS, parts: THRONE_PARTS, backdrop: THRONE_BACKDROP },
+  { id: 'library', name: 'المكتبة الملكية', icon: '📚', tasks: LIBRARY_TASKS, parts: LIBRARY_PARTS, backdrop: LIBRARY_BACKDROP },
+  { id: 'treasury', name: 'خزنة الكنوز', icon: '💰', tasks: TREASURY_TASKS, parts: TREASURY_PARTS, backdrop: TREASURY_BACKDROP },
 ];
 
 export const TASKS: Task[] = AREAS.flatMap((a) => a.tasks);

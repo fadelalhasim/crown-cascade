@@ -27,6 +27,8 @@ export interface GameUI {
   commitWin?(g: Game, stars: number): void;
   /** A move's playback is starting (tutorials hide their overlay). */
   moveStart?(g: Game): void;
+  /** A chain of 3+ plays: the queen reacts (presentation only). */
+  cheer?(g: Game): void;
   /** A move (and its win/lose checks) finished playing. */
   turnEnd?(g: Game): void;
   /** Input refused by a tutorial lock. */
@@ -269,7 +271,10 @@ export class Game {
         this.ui.goalFx?.(this, e, before);
         this.ui.hud(this);
         if (e.ev.chests.length) this.ui.chest(e.ev.chests.length * CHEST_COINS);
-        if (e.cascade >= 3) settings.vibrate(25);
+        if (e.cascade >= 3) {
+          settings.vibrate(25);
+          this.ui.cheer?.(this);
+        }
       },
       collect: (e) => {
         if (this.disposed) return;

@@ -29,3 +29,16 @@ describe('the queen (original character, drawn in code)', () => {
     expect(mascot('happy', 'full')).toContain('viewBox="0 0 200 220"');
   });
 });
+
+describe('the kingdom', () => {
+  it('has six areas with unique task ids, including the library and treasury', async () => {
+    const { AREAS } = await import('../src/castle');
+    expect(AREAS.map((a) => a.id)).toEqual(['castle', 'garden', 'harbor', 'throne', 'library', 'treasury']);
+    const ids = AREAS.flatMap((a) => a.tasks.map((t) => t.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const a of AREAS) {
+      // Every task has a drawn part, and every part belongs to a task.
+      expect(a.parts.map(([id]) => id).sort(), a.id).toEqual(a.tasks.map((t) => t.id).sort());
+    }
+  });
+});

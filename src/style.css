@@ -2186,3 +2186,26 @@ html.reduce-motion .castle.reveal svg {
   width: 100%;
   height: 100%;
 }
+#home[data-area='library'] {
+  background: linear-gradient(#e9cf9c, #d7b27a 48%, #9a5e2c 70%, #5e3416);
+}
+#home[data-area='treasury'] {
+  background: linear-gradient(#3a1f5c, #24103e 45%, #5e4310 72%, #3a2408);
+}
+
+/* ---- the fanfare over a banner: two golden trumpets */
+.fanfare {
+  display: flex;
+  justify-content: center;
+  gap: 26px;
+  margin-bottom: -14px;
+}
+.fanfare svg {
+  width: 64px;
+  height: 40px;
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.3));
+  transform: rotate(-24deg);
+}
+.fanfare svg:last-child {
+  transform: scaleX(-1) rotate(-24deg);
+}
