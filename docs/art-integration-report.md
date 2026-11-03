@@ -23,6 +23,14 @@ from about 252 to a solid 255, each was cropped to its content and fitted into t
 | `special_light.png` | The light ball (the renderer still spins it) | `drawLight` |
 | `item_egg.png` | The egg, on the board and as its goal icon | `drawEgg` |
 
+## Interface icons
+
+A third batch of 21 (`currency_*`, `reward_*`, `nav_*`, `ui_*`, `booster_*`) went through the same steps at
+192x192 into `src/assets/ui/`. The code still writes emoji in its strings: `src/uiIcons.ts` maps each known
+emoji to its icon and swaps it in as text reaches the page (a MutationObserver, before paint), so every
+toast, button and modal is covered. Icons are sized in em (`img.ic`), so they follow the local font size.
+The rocket, bomb and light ball reuse their board art.
+
 ## How it works
 
 * `src/artImages.ts` imports the twelve files, preloads them (`loadArt`, awaited in `src/boot.ts` with a
@@ -45,10 +53,9 @@ from about 252 to a solid 255, each was cropped to its content and fitted into t
 ## Expected assets that are missing (placeholders kept)
 
 * Obstacles: two-hit crate, chest, ice (layers), grass, carpet, exit marker, and the lock icon.
-* Boosters: hammer, arrow, cannonball, shuffle.
-* Currencies and rewards: coin, star, heart (lives), gift/chest reward, streak flame.
-* Interface icons: sound, settings, pause, back/close, nav-bar tabs (map, gifts, home, streak), task and area icons.
-* Map and progress markers: level nodes (current, done, locked), star ratings, area markers.
+* Room task and area icons (about 58 tasks, such as the chair, fountain and candle): still emoji.
+* Map and progress markers: level nodes, star ratings (drawn in code).
+* The hammer, arrow and cannonball tools that fly on the board (the booster buttons have icons).
 
 Drop individual transparent PNGs for any of these in `src/assets/art/` with the same naming pattern
 (`match_*`, `obstacle_*`, `booster_*`, `currency_*`, `ui_*`, `map_*`) and they can be wired the same way.
