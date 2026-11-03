@@ -2059,10 +2059,11 @@ html.reduce-motion .castle.reveal svg {
   position: relative;
   z-index: 2;
 }
+/* Hangs under the area arrows, so it clears them whatever the top inset is. */
 #home-hub.hub {
   position: absolute;
-  inset-inline-start: 10px;
-  top: 190px;
+  inset-inline-start: 0;
+  top: calc(100% + 14px);
   z-index: 3;
   display: flex !important;
   flex-direction: column;
