@@ -242,8 +242,8 @@ function wireDayPeek(panel: HTMLElement): void {
     peek.style.left = middle <= 0.34 ? '0' : centered ? '50%' : 'auto';
     peek.style.right = middle >= 0.66 ? '0' : 'auto';
     peek.style.transform = centered ? 'translateX(-50%)' : 'none';
-    const top = tile.offsetTop === 0;
-    peek.style.top = top ? `${tile.offsetHeight + 6}px` : 'auto';
+    const top = tile.offsetTop < tile.offsetHeight / 2;
+    peek.style.top = top ? `${tile.offsetTop + tile.offsetHeight + 6}px` : 'auto';
     peek.style.bottom = top ? 'auto' : `${grid.clientHeight - tile.offsetTop + 6}px`;
   });
 }

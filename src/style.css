@@ -2328,3 +2328,125 @@ img.ic {
 html.reduce-motion .day.today b {
   animation: none;
 }
+
+/* ---- simple windows: one plain card, flat tiles, solid buttons */
+:root {
+  --ink: #3a2a6a;
+}
+.modal {
+  background: rgba(40, 30, 90, 0.55);
+}
+.panel {
+  padding: 16px 14px;
+  border: none;
+  border-radius: 28px;
+  background: #fff8e7;
+  box-shadow: 0 8px 0 #d9c79a, 0 20px 30px rgba(20, 10, 60, 0.35);
+  color: var(--ink);
+}
+.panel .sub {
+  color: var(--ink);
+  opacity: 1;
+}
+.panel h2 {
+  display: block;
+  margin: 2px 0 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 32px;
+  text-shadow: none;
+}
+.panel .modal-actions {
+  bottom: -16px;
+  margin: 14px -14px -16px;
+  padding: 12px 14px 16px;
+  background: #fff8e7;
+}
+.btn {
+  border: none;
+  border-radius: 18px;
+  color: #fff;
+  text-shadow: none;
+  box-shadow: 0 5px 0 var(--btn-edge, #2a8f2a);
+}
+.btn:active:not(:disabled) {
+  box-shadow: 0 1px 0 var(--btn-edge, #2a8f2a);
+  transform: translateY(4px);
+}
+.btn.green {
+  --btn-edge: #2a8f2a;
+  background: #4fc93f;
+}
+.btn.gold,
+.btn.orange {
+  --btn-edge: #c76a10;
+  background: #ff9a1b;
+}
+.btn.purple {
+  --btn-edge: #6a3fc0;
+  background: #9a6cf0;
+}
+.btn.red {
+  --btn-edge: #b82a3c;
+  background: #ff5566;
+}
+.btn.gray {
+  --btn-edge: #9aa3b5;
+  background: #c3cad8;
+  color: var(--ink);
+}
+.day,
+.streak-steps li,
+.goal-preview .goal,
+.tasks li {
+  border: none;
+  border-radius: 18px;
+  background: #e3f1ff;
+  box-shadow: none;
+  color: var(--ink);
+}
+.tasks li {
+  background: #fff;
+}
+.day.today,
+.streak-steps li.current {
+  background: #ffe27a;
+}
+.day.claimed {
+  opacity: 1;
+  background: #d9f5c6;
+}
+.day.claimed b {
+  color: #2a8f2a;
+}
+.day.chest {
+  background: #efe3ff;
+}
+.day.today b {
+  animation: none;
+}
+.day-peek {
+  border: none;
+  border-radius: 16px;
+  background: var(--ink);
+  box-shadow: none;
+  color: #fff;
+}
+.panel .streak i {
+  border-color: var(--ink);
+  background: none;
+}
+.panel .streak i.on {
+  background: #ff9a1b;
+  border-color: #ff9a1b;
+}
+.win-stars i {
+  color: #e6dcc0;
+  text-shadow: none;
+}
+.win-stars i.on {
+  color: #ffc21f;
+}
