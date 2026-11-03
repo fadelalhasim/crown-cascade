@@ -109,8 +109,11 @@ export class Game {
       return;
     }
     this.idle += dt;
-    // A tutorial shows its own hand instead of the hint.
-    if (this.idle > FEEL.hint.after && !this.view.hint && !this.locked) this.view.hint = chooseHint(this.board);
+    if (this.view.hint) return;
+    // A tutorial's move nudges almost at once; a free board waits for idle seconds.
+    if (this.lock && !this.lockAll) {
+      if (this.idle > FEEL.hint.lessonAfter) this.view.hint = [this.lock.a, this.lock.b];
+    } else if (this.idle > FEEL.hint.after && !this.locked) this.view.hint = chooseHint(this.board);
   }
 
   /** A tutorial is holding the input. */

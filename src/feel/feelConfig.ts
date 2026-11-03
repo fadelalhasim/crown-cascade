@@ -236,7 +236,7 @@ export const FEEL = {
     shuffleLift: 0.16,
   },
 
-  /** Tutorials (spotlight, hand, caption outside the board). */
+  /** Tutorials (spotlight on "look" steps, caption outside the board). */
   tutor: {
     /** The spotlight fades in this long after the caption appears (s). */
     fadeDelay: 0.15,
@@ -248,6 +248,8 @@ export const FEEL = {
   hint: {
     /** Seconds without input before a hint shows. */
     after: 5,
+    /** A tutorial's move starts nudging this soon after a step or a touch. */
+    lessonAfter: 0.5,
     /** One nudge (toward each other and back, twice) lasts this long (s)... */
     nudgeTime: 0.75,
     /** ...and repeats every this many seconds. */

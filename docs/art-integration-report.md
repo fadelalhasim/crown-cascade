@@ -1,9 +1,12 @@
-# Art integration: the five "Pocket Grove" icons
+# Art integration: the "Pocket Grove" icons
 
 Source: `pics1/images (6).jpg`, a single contact sheet with five icons (the folder is git-ignored; the
 sheet is never bundled). Each icon was cut out of the sheet (background removed with an edge flood-fill,
 1 px erode and soften), centered in a transparent 256x256 PNG and saved in `src/assets/art/`.
-The user decided to use only these five and to leave every other placeholder as it is.
+The user decided to use only these five at first.
+
+A second batch of seven followed as individual 512x512 PNGs (`pics1/`): the alpha of each body was lifted
+from about 252 to a solid 255, each was cropped to its content and fitted into the same 256x256 square.
 
 ## Where each icon is used
 
@@ -14,10 +17,15 @@ The user decided to use only these five and to leave every other placeholder as 
 | `match_bellflower.png` | Tile color 4 (the purple tile) | same |
 | `obstacle_thorn_knot.png` | The one-hit crate (`box`, 1 hit), on the board and as the box goal icon | `drawBox` (hp 1) in `src/art.ts` |
 | `booster_pollen_pinwheel.png` | The propeller special tile (it still spins in the flight animation) | `drawPropeller` in `src/art.ts` |
+| `match_blue.png`, `match_yellow.png`, `match_orange.png` | Tile colors 1, 3 and 5 | `drawPiece` |
+| `special_rocket.png` | Both rockets; drawn pointing right, turned by the code for the vertical one and for each flying head | `drawRocket` |
+| `special_bomb.png` | The bomb | `drawBomb` |
+| `special_light.png` | The light ball (the renderer still spins it) | `drawLight` |
+| `item_egg.png` | The egg, on the board and as its goal icon | `drawEgg` |
 
 ## How it works
 
-* `src/artImages.ts` imports the five files, preloads them (`loadArt`, awaited in `src/boot.ts` with a
+* `src/artImages.ts` imports the twelve files, preloads them (`loadArt`, awaited in `src/boot.ts` with a
   2.5 s cap, so a slow or failed load never blocks the game) and hands out the decoded image (`artImage`).
 * The drawing functions ask for a bitmap first and keep their own drawing as the fallback (not loaded
   yet, failed to load, or no `Image` as in the Node tests). Sprites are cached as before, so there is no
@@ -32,14 +40,12 @@ The user decided to use only these five and to leave every other placeholder as 
 * The thorn knot stands in for the one-hit crate and the pinwheel for the propeller. The sheet names them
   an obstacle and a booster, but those are the closest existing roles. Two-hit crates (with the iron
   bands) keep their drawing.
-* The three tile icons are matched by color only (red, green, purple). The blue drop, yellow star and
-  orange flower tiles stay procedural, so the set is mixed until their icons exist.
+* All six tiles are bitmaps now, so the board reads as one set.
 
 ## Expected assets that are missing (placeholders kept)
 
-* Match pieces: blue tile, yellow tile, orange tile (each needs its own icon), and the egg/collectible item.
 * Obstacles: two-hit crate, chest, ice (layers), grass, carpet, exit marker, and the lock icon.
-* Boosters: rocket (horizontal/vertical), bomb, light ball, hammer, arrow, cannonball, shuffle.
+* Boosters: hammer, arrow, cannonball, shuffle.
 * Currencies and rewards: coin, star, heart (lives), gift/chest reward, streak flame.
 * Interface icons: sound, settings, pause, back/close, nav-bar tabs (map, gifts, home, streak), task and area icons.
 * Map and progress markers: level nodes (current, done, locked), star ratings, area markers.

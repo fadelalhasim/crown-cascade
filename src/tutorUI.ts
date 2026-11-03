@@ -9,10 +9,11 @@ import type { Script, TutorStep } from './tutorial';
 const SVG = 'http://www.w3.org/2000/svg';
 
 /**
- * The visible side of a tutorial: a spotlight mask that darkens everything
- * but the cells (or HUD element) that matter, an animated hand showing the
- * swipe or tap, and a one-line caption in a panel above the board (never on
- * the tiles). The game enforces the input lock; this class sets it.
+ * The visible side of a tutorial: a one-line caption in a panel above the
+ * board (never on the tiles) and, on "look" steps, a spotlight mask that
+ * darkens everything but the cells (or HUD element) that matter. A move to
+ * make has no overlay: the game nudges its tiles like the idle hint. The game
+ * enforces the input lock; this class sets it.
  */
 export class TutorUI {
   private game: Game | null = null;
@@ -23,7 +24,6 @@ export class TutorUI {
   private readonly root: HTMLElement;
   private readonly svg: SVGSVGElement;
   private readonly holes: SVGGElement;
-  private readonly hand: HTMLElement;
   private readonly caption: HTMLElement;
   private readonly text: HTMLElement;
   private showTimer = 0;
@@ -50,10 +50,6 @@ export class TutorUI {
       '<g class="tutor-rings"></g>';
     this.holes = this.svg.querySelector('mask g') as SVGGElement;
     this.root.append(this.svg);
-    this.hand = document.createElement('div');
-    this.hand.className = 'tutor-hand';
-    this.hand.innerHTML = HAND_SVG;
-    this.root.append(this.hand);
     // A tap anywhere moves a "look" step on (the root only catches taps then).
     this.root.addEventListener('pointerdown', (e) => {
       if (this.step?.kind !== 'look') return;
@@ -95,6 +91,7 @@ export class TutorUI {
     this.queue = [];
     this.script = null;
     this.step = null;
+    this.renderer.hint = null;
     this.hide();
   }
 
@@ -145,11 +142,9 @@ export class TutorUI {
     this.next();
   }
 
-  /** Input outside the lock: show the hand again so the way is clear. */
+  /** Input outside the lock: the touch restarts the nudge, so the way is clear again. */
   blocked(): void {
-    if (!this.step) return;
-    this.sfx.invalid();
-    this.restartHand();
+    if (this.step) this.sfx.invalid();
   }
 
   private nextScript(): void {
@@ -188,12 +183,14 @@ export class TutorUI {
     btn.textContent = 'تخطي';
     window.clearTimeout(this.sayTimer);
     this.caption.classList.remove('hidden');
-    this.root.classList.toggle('catch', step.kind === 'look');
+    this.root.classList.remove('on');
+    window.clearTimeout(this.showTimer);
+    // Only a "look" step dims the board; a move to make is shown by the nudge alone.
+    if (step.kind !== 'look') return this.root.classList.add('hidden');
+    this.root.classList.add('catch');
     this.layout();
     // Fade the spotlight in (a beat later than the caption, so the eye follows).
     this.root.classList.remove('hidden');
-    this.root.classList.remove('on');
-    window.clearTimeout(this.showTimer);
     this.showTimer = window.setTimeout(() => this.root.classList.add('on'), settings.reducedMotion ? 0 : FEEL.tutor.fadeDelay * 1000);
   }
 
@@ -220,10 +217,10 @@ export class TutorUI {
     return `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${this.renderer.cell}`;
   }
 
-  /** Places the spotlight holes and the hand for the current step. */
+  /** Places the spotlight holes for the current "look" step. */
   layout(): void {
     const step = this.step;
-    if (!step) return;
+    if (step?.kind !== 'look') return;
     this.boardKey = this.key();
     const rects: DOMRect[] = [];
     const cellRect = ([r, c]: Pos): DOMRect => {
@@ -231,63 +228,16 @@ export class TutorUI {
       const s = this.renderer.cell;
       return new DOMRect(x - s / 2, y - s / 2, s, s);
     };
-    let from: [number, number];
-    let to: [number, number] | null = null;
-    if (step.kind === 'swap') {
-      rects.push(union(cellRect(step.a), cellRect(step.b)));
-      from = this.renderer.cellToScreen(step.a[0], step.a[1]);
-      to = this.renderer.cellToScreen(step.b[0], step.b[1]);
-    } else if (step.kind === 'tap') {
-      rects.push(cellRect(step.p));
-      from = this.renderer.cellToScreen(step.p[0], step.p[1]);
-    } else {
-      for (const p of step.cells ?? []) rects.push(cellRect(p));
-      const els = step.target ? [...document.querySelectorAll(step.target)] : [];
-      for (const el of els) rects.push(pad(el.getBoundingClientRect(), 6));
-      const first = rects[0];
-      from = first ? [first.left + first.width / 2, first.top + first.height / 2] : [innerWidth / 2, innerHeight / 2];
-    }
+    for (const p of step.cells ?? []) rects.push(cellRect(p));
+    const els = step.target ? [...document.querySelectorAll(step.target)] : [];
+    for (const el of els) rects.push(pad(el.getBoundingClientRect(), 6));
     this.holes.innerHTML = rects
       .map((r) => `<rect x="${r.left - 3}" y="${r.top - 3}" width="${r.width + 6}" height="${r.height + 6}" rx="${Math.min(18, r.width / 4)}"/>`)
       .join('');
     (this.svg.querySelector('.tutor-rings') as SVGGElement).innerHTML = rects
       .map((r) => `<rect x="${r.left - 3}" y="${r.top - 3}" width="${r.width + 6}" height="${r.height + 6}" rx="${Math.min(18, r.width / 4)}"/>`)
       .join('');
-    // The hand's fingertip (top middle of its box) sits on the target.
-    const size = Math.max(44, Math.min(64, this.renderer.cell * 0.95));
-    this.hand.style.width = this.hand.style.height = `${size}px`;
-    this.hand.style.left = `${from[0] - size * 0.42}px`;
-    this.hand.style.top = `${from[1] - size * 0.06}px`;
-    this.hand.style.setProperty('--dx', `${to ? to[0] - from[0] : 0}px`);
-    this.hand.style.setProperty('--dy', `${to ? to[1] - from[1] : 0}px`);
-    // A HUD element is pointed out by the spotlight alone (a hand there would cover the caption).
-    this.hand.hidden = step.kind === 'look' && !step.cells?.length;
-    this.hand.classList.toggle('swipe', step.kind === 'swap');
-    this.hand.classList.toggle('tap', step.kind !== 'swap');
-    this.restartHand();
-  }
-
-  private restartHand(): void {
-    this.hand.style.animation = 'none';
-    void this.hand.offsetWidth;
-    this.hand.style.animation = '';
   }
 }
 
-const union = (a: DOMRect, b: DOMRect): DOMRect => {
-  const l = Math.min(a.left, b.left);
-  const t = Math.min(a.top, b.top);
-  return new DOMRect(l, t, Math.max(a.right, b.right) - l, Math.max(a.bottom, b.bottom) - t);
-};
 const pad = (r: DOMRect, p: number): DOMRect => new DOMRect(r.left - p, r.top - p, r.width + 2 * p, r.height + 2 * p);
-
-/** A pointing glove, drawn as paths (fingertip at the top middle). */
-const HAND_SVG =
-  '<svg viewBox="0 0 64 64" aria-hidden="true">' +
-  '<g stroke="#3b2a55" stroke-width="3" stroke-linejoin="round" fill="#fffaf0">' +
-  '<path d="M22 30 V8 a5 5 0 0 1 10 0 V28"/>' +
-  '<path d="M32 27 a5 5 0 0 1 10 0 V33 a5 5 0 0 1 9 1 V44 C51 55 44 61 34 61 H30 C22 61 16 56 13 49 L8 38 a4.5 4.5 0 0 1 8 -4 L22 41 V28"/>' +
-  '<path d="M42 33 V37 M32 27 V36" fill="none"/>' +
-  '</g>' +
-  '<path d="M18 52 h22" stroke="#e7dccb" stroke-width="3" stroke-linecap="round"/>' +
-  '</svg>';

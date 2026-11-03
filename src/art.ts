@@ -2,9 +2,9 @@ import type { Special } from './board';
 import { PIECE_ART, artImage, drawArt } from './artImages';
 
 /**
- * Almost all art is drawn with Canvas paths. Five icons (three tiles, the one-hit
- * crate and the propeller) are bitmaps from artImages.ts, and each of those
- * functions keeps its own drawing for when the bitmap is not available.
+ * Tiles, specials, the egg and the one-hit crate are bitmaps from artImages.ts,
+ * and each of those functions keeps its own drawing for when the bitmap is not
+ * available. Everything else is drawn with Canvas paths.
  * Cached into sprites by feel/sprites.ts.
  */
 
@@ -191,6 +191,8 @@ export function drawSymbol(ctx: Ctx, color: number, r: number): void {
 }
 
 export function drawRocket(ctx: Ctx, r: number): void {
+  const art = artImage('rocket');
+  if (art) return drawArt(ctx, art, r * 3.1);
   const L = r * 1.05;
   const h = r * 0.4;
   ctx.fillStyle = '#ffc531';
@@ -241,6 +243,8 @@ export function drawRocket(ctx: Ctx, r: number): void {
 }
 
 export function drawBomb(ctx: Ctx, r: number): void {
+  const art = artImage('bomb');
+  if (art) return drawArt(ctx, art, r * 2.5);
   ctx.strokeStyle = '#8a5a2b';
   ctx.lineWidth = r * 0.12;
   ctx.lineCap = 'round';
@@ -316,6 +320,14 @@ export function drawPropeller(ctx: Ctx, r: number, time: number): void {
 }
 
 export function drawLight(ctx: Ctx, r: number, time: number): void {
+  const art = artImage('light');
+  if (art) {
+    ctx.save();
+    ctx.rotate(time * 2);
+    drawArt(ctx, art, r * 2.7);
+    ctx.restore();
+    return;
+  }
   const glow = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.25);
   glow.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
   glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
@@ -431,6 +443,8 @@ export function drawCannonball(ctx: Ctx, r: number): void {
 
 /** A golden egg with a fixed highlight. */
 export function drawEgg(ctx: Ctx, r: number): void {
+  const art = artImage('egg');
+  if (art) return drawArt(ctx, art, r * 2.3);
   const g = ctx.createRadialGradient(-r * 0.3, -r * 0.45, r * 0.08, 0, 0, r * 1.1);
   g.addColorStop(0, '#fff6c8');
   g.addColorStop(0.45, '#ffc93c');

@@ -3,20 +3,40 @@ import spiralLeaf from './assets/art/match_spiral_leaf.png';
 import bellflower from './assets/art/match_bellflower.png';
 import thornKnot from './assets/art/obstacle_thorn_knot.png';
 import pinwheel from './assets/art/booster_pollen_pinwheel.png';
+import blue from './assets/art/match_blue.png';
+import yellow from './assets/art/match_yellow.png';
+import orange from './assets/art/match_orange.png';
+import rocket from './assets/art/special_rocket.png';
+import bomb from './assets/art/special_bomb.png';
+import light from './assets/art/special_light.png';
+import egg from './assets/art/item_egg.png';
 
 /**
- * The few bitmap icons the game ships with (transparent 256x256 PNGs). Every
- * other piece of art is still drawn in code; the drawing functions in art.ts
- * ask for a bitmap here first and fall back to their own drawing when it is
+ * The bitmap icons the game ships with (transparent 256x256 PNGs): every tile,
+ * every special, the egg and the one-hit crate. The rest of the art is still
+ * drawn in code. The drawing functions in art.ts ask for a bitmap here first
+ * and fall back to their own drawing when it is
  * not available (not loaded yet, failed to load, or no `Image` at all, as in
  * the Node tests).
  */
-export type ArtId = 'sunberry' | 'spiralLeaf' | 'bellflower' | 'thornKnot' | 'pinwheel';
+export type ArtId =
+  | 'sunberry'
+  | 'blue'
+  | 'spiralLeaf'
+  | 'yellow'
+  | 'bellflower'
+  | 'orange'
+  | 'thornKnot'
+  | 'pinwheel'
+  | 'rocket'
+  | 'bomb'
+  | 'light'
+  | 'egg';
 
-const FILES: Record<ArtId, string> = { sunberry, spiralLeaf, bellflower, thornKnot, pinwheel };
+const FILES: Record<ArtId, string> = { sunberry, blue, spiralLeaf, yellow, bellflower, orange, thornKnot, pinwheel, rocket, bomb, light, egg };
 
 /** Which tile color index (0 red, 1 blue, 2 green, 3 yellow, 4 purple, 5 orange) each match icon replaces. */
-export const PIECE_ART: Partial<Record<number, ArtId>> = { 0: 'sunberry', 2: 'spiralLeaf', 4: 'bellflower' };
+export const PIECE_ART: ArtId[] = ['sunberry', 'blue', 'spiralLeaf', 'yellow', 'bellflower', 'orange'];
 
 const images = new Map<ArtId, HTMLImageElement>();
 

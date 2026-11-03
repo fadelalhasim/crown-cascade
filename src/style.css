@@ -840,64 +840,9 @@ html.reduce-motion .almost-goals .goal {
   stroke: rgba(255, 255, 255, 0.85);
   stroke-width: 3;
 }
-.tutor-hand {
-  position: absolute;
-  opacity: 0;
-  filter: drop-shadow(0 4px 3px rgba(0, 0, 0, 0.35));
-}
-.tutor-hand svg {
-  width: 100%;
-  height: 100%;
-}
-.tutor.on .tutor-hand.swipe {
-  animation: tutor-swipe 1.5s ease-in-out infinite;
-}
-.tutor.on .tutor-hand.tap {
-  animation: tutor-tap 1.1s ease-in-out infinite;
-}
-@keyframes tutor-swipe {
-  0% {
-    opacity: 0;
-    transform: translate(0, 10px) scale(1);
-  }
-  15% {
-    opacity: 1;
-    transform: translate(0, 0) scale(1);
-  }
-  28% {
-    transform: translate(0, 0) scale(0.86);
-  }
-  68% {
-    opacity: 1;
-    transform: translate(var(--dx), var(--dy)) scale(0.86);
-  }
-  82% {
-    opacity: 0;
-    transform: translate(var(--dx), var(--dy)) scale(1);
-  }
-  100% {
-    opacity: 0;
-  }
-}
-@keyframes tutor-tap {
-  0%,
-  100% {
-    opacity: 1;
-    transform: translate(0, 0) scale(1);
-  }
-  45% {
-    opacity: 1;
-    transform: translate(0, 5px) scale(0.86);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .tutor-caption {
     animation: none;
-  }
-  .tutor.on .tutor-hand.swipe,
-  .tutor.on .tutor-hand.tap {
-    animation: none;
-    opacity: 1;
   }
   .tutor svg:first-child {
     transition: none;
@@ -905,11 +850,6 @@ html.reduce-motion .almost-goals .goal {
 }
 html.reduce-motion .tutor-caption {
   animation: none;
-}
-html.reduce-motion .tutor.on .tutor-hand.swipe,
-html.reduce-motion .tutor.on .tutor-hand.tap {
-  animation: none;
-  opacity: 1;
 }
 
 .tip-icon {

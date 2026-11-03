@@ -6,6 +6,6 @@ import { loadArt } from './artImages';
  * storage first; on the web this resolves at once. Then the game starts.
  */
 await initPlatform();
-// The few bitmap icons are decoded before the first sprite is cached; a slow or failed load never blocks the game.
+// The bitmap icons are decoded before the first sprite is cached; a slow or failed load never blocks the game.
 await Promise.race([loadArt(), new Promise<void>((done) => setTimeout(done, 2500))]);
 await import('./main');

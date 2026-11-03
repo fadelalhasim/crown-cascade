@@ -92,6 +92,33 @@ describe('hint', () => {
 });
 
 describe('hint in a game', () => {
+  it("a tutorial's move nudges its own tiles soon after a touch; a held board does not", async () => {
+    const { installFakeDom } = await import('./helpers/fakeDom');
+    const { Renderer } = await import('../src/render');
+    const { Game } = await import('../src/game');
+    const { FEEL } = await import('../src/feel/feelConfig');
+    const anything = (): unknown => new Proxy(() => {}, { get: (_t, p) => (p === 'then' ? undefined : anything()), apply: () => undefined });
+    const view = new Renderer(installFakeDom());
+    const game = new Game(getLevel(2), view, anything() as never, anything() as never, [], new Rng(8));
+    const tick = (s: number) => {
+      for (let t = 0; t < s; t += 1 / 60) game.update(view.frame(1 / 60));
+    };
+    const [a, b] = chooseHint(game.board)!;
+    game.lock = { a, b };
+    tick(FEEL.hint.lessonAfter + 0.2);
+    expect(view.hint).toEqual([a, b]);
+    game.onPress([0, 0]);
+    expect(view.hint).toBeNull();
+    tick(FEEL.hint.lessonAfter + 0.2);
+    expect(view.hint).toEqual([a, b]);
+    // A "look" step holds everything: nothing nudges.
+    game.onPress([0, 0]);
+    game.lock = null;
+    game.lockAll = true;
+    tick(FEEL.hint.after + 0.2);
+    expect(view.hint).toBeNull();
+  });
+
   it('appears after the idle delay, never while a move plays, and any touch cancels it', async () => {
     const { installFakeDom } = await import('./helpers/fakeDom');
     const { Renderer } = await import('../src/render');
