@@ -4,7 +4,7 @@
 // Each build registers this worker with its own ?v=<build id>, so every release
 // gets a fresh cache; old caches are removed when the new version takes over.
 const CACHE = 'crown-cascade-' + (new URL(self.location.href).searchParams.get('v') || 'dev');
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './fonts/lalezar.woff2', './fonts/OFL.txt'];
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './fonts/lilita-one.woff2', './fonts/lalezar.woff2', './fonts/OFL.txt', './fonts/OFL-LilitaOne.txt'];
 
 const cacheable = (url) => url.origin === location.origin;
 

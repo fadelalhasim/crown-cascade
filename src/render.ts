@@ -2226,7 +2226,7 @@ export class Renderer {
   private drawText(ctx: Ctx, text: string, x: number, y: number, px: number, fill: string, stroke: string): void {
     const size = Math.round(px);
     let font = this.fonts.get(size);
-    if (!font) this.fonts.set(size, (font = `${size}px Lalezar, system-ui, sans-serif`));
+    if (!font) this.fonts.set(size, (font = `${size}px 'Lilita One', Lalezar, system-ui, sans-serif`));
     ctx.font = font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

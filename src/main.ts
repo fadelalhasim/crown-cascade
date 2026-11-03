@@ -23,7 +23,7 @@ import { roadPath, type Pt } from './mapRoad';
 import { mascot, type Mood } from './mascot';
 import { IMPORT_ERRORS, exportProgress, importProgress } from './progressCode';
 import { platform } from './platform';
-import { DAY, now as timeNow, shiftClock, trustedNow, untilMidnight } from './time';
+import { DAY, now as timeNow, shiftClock, trustedNow } from './time';
 import { claimDaily, dailyReady, dailyUnlocked, nextTask, refillCost, rewardAreas, streakGifts, streakLose, streakUnlocked, streakWin, touchPlayDay } from './meta';
 import { META, type Reward } from './economy';
 import { COMBO_FROM_LEVEL, COMBO_SCRIPT, boosterLessons, findCombo, scriptsFor, tutorialSeed, type Script } from './tutorial';
@@ -178,10 +178,10 @@ function renderHub(): void {
 function openStreakInfo(): void {
   const rows = META.streakGifts
     .slice(1)
-    .map((g, i) => `<li class="${save.streak === i + 1 ? 'current' : ''}"><span>${'🔥'.repeat(i + 1)}</span><b>${g.map((b) => BOOSTER_ICON[b]).join(' ')}</b></li>`)
+    .map((g, i) => `<li class="${save.streak === i + 1 ? 'current' : ''}"><span class="flames">${'🔥'.repeat(i + 1)}</span><b>${g.map((b) => BOOSTER_ICON[b]).join('')}</b><small>${i + 1} فوز</small></li>`)
     .join('');
   openModal(
-    `<h2>سلسلة الفوز</h2><p class="sub">${streakMeter()}</p><p class="sub small">كل فوز ورا بعض بيعطيك معززات مجانية ببداية المستوى الجاي. الخسارة أو الطلوع من المستوى بيرجّعها للصفر.</p><ul class="tasks">${rows}</ul>`,
+    `<h2>سلسلة الفوز</h2><p class="sub">${streakMeter()}</p><p class="sub small">كل فوز ورا بعض بيعطيك معززات مجانية ببداية المستوى الجاي. الخسارة أو الطلوع من المستوى بيرجّعها للصفر.</p><ul class="streak-steps">${rows}</ul>`,
     [{ label: 'تمام', cls: 'gray', onClick: closeModal }],
   );
 }
@@ -197,29 +197,22 @@ function rewardLabels(r: Reward): string[] {
 
 const BOOSTER_ICON: Record<BoosterKind, string> = { rocket: '🚀', bomb: '💣', light: '🌈', hammer: '🔨', arrow: '↔️', cannon: '↕️', shuffle: '🔀' };
 
-/** "05:12:30" until the next local midnight. */
-function untilTomorrow(): string {
-  const s = Math.ceil(untilMidnight(now()) / 1000);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-}
-
 /**
- * The 7-day calendar. Claiming saves first (the reward is in the save before
- * any animation), then the day opens and the items fly to their counters.
+ * The 7-day calendar. A gift keeps its contents hidden until it is tapped.
+ * Claiming saves first (the reward is in the save before any animation), then
+ * the day opens and the items fly to their counters.
  */
 function openDaily(): void {
   const ready = dailyReady(save, now());
   const next = save.daily.next;
   const tiles = META.daily
-    .map((r, k) => {
+    .map((_, k) => {
       const state = k < next ? 'claimed' : k === next && ready ? 'today' : 'future';
-      return `<div class="day ${state}${k === 6 ? ' chest' : ''}" data-day="${k}"><small>اليوم ${k + 1}</small><b>${k === 6 ? '👑' : k < next ? '✓' : '🎁'}</b><span>${rewardLabels(r).join('<br>')}</span></div>`;
+      return `<button type="button" class="day ${state}${k === 6 ? ' chest' : ''}" data-day="${k}"><small>اليوم ${k + 1}</small><b>${k === 6 ? '👑' : k < next ? '✓' : '🎁'}</b></button>`;
     })
     .join('');
   const panel = openModal(
-    `<h2>هدايا يومية</h2><p class="sub small daily-note">${ready ? 'هدية اليوم جاهزة!' : `الهدية الجاية بعد ${untilTomorrow()}`}</p><div class="daily-grid">${tiles}</div>`,
+    `<h2>هدايا يومية</h2><p class="sub small daily-note">${ready ? 'هدية اليوم جاهزة!' : DAILY_DONE}</p><div class="daily-grid">${tiles}<div class="day-peek hidden" role="status"></div></div>`,
     ready
       ? [
           { label: 'استلم الهدية', cls: 'green big', onClick: () => claimToday(panel) },
@@ -227,6 +220,38 @@ function openDaily(): void {
         ]
       : [{ label: 'تمام', cls: 'gray', onClick: closeModal }],
   );
+  wireDayPeek(panel);
+}
+
+const DAILY_DONE = 'ارجع بكرة لهدية جديدة';
+
+/** Tapping a gift shows what is inside in a bubble; tapping it again, or the gaps, hides it. */
+function wireDayPeek(panel: HTMLElement): void {
+  const grid = panel.querySelector<HTMLElement>('.daily-grid')!;
+  const peek = grid.querySelector<HTMLElement>('.day-peek')!;
+  grid.addEventListener('click', (e) => {
+    const tile = (e.target as HTMLElement).closest<HTMLElement>('.day');
+    if (!tile || tile.dataset.day === peek.dataset.day) return hideDayPeek(panel);
+    sfx.click();
+    peek.dataset.day = tile.dataset.day;
+    peek.innerHTML = rewardLabels(META.daily[Number(tile.dataset.day)]).map((l) => `<span>${l}</span>`).join('');
+    peek.classList.remove('hidden');
+    // Under a top-row gift, over the others; side columns stay inside the grid.
+    const middle = (tile.offsetLeft + tile.offsetWidth / 2) / grid.clientWidth;
+    const centered = middle > 0.34 && middle < 0.66;
+    peek.style.left = middle <= 0.34 ? '0' : centered ? '50%' : 'auto';
+    peek.style.right = middle >= 0.66 ? '0' : 'auto';
+    peek.style.transform = centered ? 'translateX(-50%)' : 'none';
+    const top = tile.offsetTop === 0;
+    peek.style.top = top ? `${tile.offsetHeight + 6}px` : 'auto';
+    peek.style.bottom = top ? 'auto' : `${grid.clientHeight - tile.offsetTop + 6}px`;
+  });
+}
+
+function hideDayPeek(panel: HTMLElement): void {
+  const peek = panel.querySelector<HTMLElement>('.day-peek')!;
+  peek.classList.add('hidden');
+  delete peek.dataset.day;
 }
 
 function claimToday(panel: HTMLElement): void {
@@ -240,7 +265,8 @@ function claimToday(panel: HTMLElement): void {
   tile.querySelector('b')!.textContent = '✓';
   sfx.gift();
   settings.vibrate(FEEL.haptics.daily);
-  panel.querySelector('.daily-note')!.textContent = `الهدية الجاية بعد ${untilTomorrow()}`;
+  panel.querySelector('.daily-note')!.textContent = DAILY_DONE;
+  hideDayPeek(panel);
   setActions([{ label: 'تمام', cls: 'green', onClick: closeModal }], closeModal);
   flyReward(tile, claim.reward);
 }
@@ -787,11 +813,12 @@ function openSettings(): void {
 
 // ------------------------------------------------------------------ credits
 
-/** Credits and licenses: everything is made in code, except the Lalezar font (SIL OFL 1.1). */
+/** Credits and licenses: the fonts (SIL OFL 1.1) and where the art comes from. */
 function openCredits(): void {
   const panel = openModal(
-    '<h2>الحقوق</h2><p class="sub small">كل الرسومات والأصوات والموسيقى بهاللعبة مصنوعة بالكود.</p>' +
+    '<h2>الحقوق</h2><p class="sub small">الأصوات والموسيقى مصنوعة بالكود، والرسومات أصلية خاصة باللعبة.</p>' +
       '<p class="sub small">خط <b>Lalezar</b>، حقوق © 2015 The Lalezar Project Authors، مرخّص بـ SIL Open Font License 1.1.</p>' +
+      '<p class="sub small">خط <b>Lilita One</b>، حقوق © 2011 Juan Montoreano، مرخّص بـ SIL Open Font License 1.1.</p>' +
       '<textarea class="code-box license" readonly rows="8" dir="ltr"></textarea>',
     [{ label: 'إغلاق', cls: 'gray', onClick: closeModal }],
   );
