@@ -316,6 +316,25 @@ export const FEEL = {
     chestCoins: 8,
   },
 
+  /**
+   * Pieces hit by a power-up are knocked off the board instead of shrinking away:
+   * a white hit-flash, then they fly out from the blast, spin and fall with gravity.
+   */
+  toss: {
+    /** Lifetime of a knocked piece (s). */
+    time: 0.62,
+    /** Outward speed from the blast (cells/s) and the upward kick (cells/s). */
+    speed: 3.4,
+    lift: 6.2,
+    gravity: 30,
+    /** Spin (rad/s), random sign; and how long the white hit-flash lasts (s). */
+    spin: 10,
+    flash: 0.08,
+    /** Size at launch (a pop toward the camera) and at the end. */
+    scaleUp: 1.22,
+    scaleEnd: 0.55,
+  },
+
   rocket: {
     /** Anticipation before a player-fired special (rockets: short and sharp). */
     windUp: 0.06,

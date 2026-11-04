@@ -104,6 +104,8 @@ interface Dying {
   pullTo?: Pos;
   /** Destroyed by a blast (lighter pop, so big blasts stay readable). */
   blast?: boolean;
+  /** Knocked off the board by a power-up: velocity (cells/s), spin (rad/s) and angle. */
+  toss?: { vx: number; vy: number; spin: number; rot: number };
   x0?: number;
   y0?: number;
 }
@@ -1026,8 +1028,10 @@ export class Renderer {
       const v = this.tiles.get(cl.id);
       const conv = converts.get(cl.id);
       const pullTo = cl.delay === 0 && cl.special === 'none' ? pulls.get(cl.r * W + cl.c) : undefined;
+      const blast = ev.acts.length > 0;
       this.dying.push({
-        blast: ev.acts.length > 0,
+        blast,
+        toss: blast && !pullTo && !conv && cl.special === 'none' ? this.tossFrom(ev.acts, cl.r, cl.c) : undefined,
         pullTo,
         x0: v?.x ?? cl.c,
         y0: v?.y ?? cl.r,
@@ -1273,6 +1277,19 @@ export class Renderer {
         d.y = d.y0! + (d.pullTo[0] - d.y0!) * k;
         continue;
       }
+      if (d.toss) {
+        if (d.t <= 0) continue;
+        if (!d.popped) {
+          d.popped = true;
+          this.popFx(d);
+        }
+        const k = d.toss;
+        d.x += k.vx * dt;
+        d.y += k.vy * dt;
+        k.vy += FEEL.toss.gravity * dt;
+        k.rot += k.spin * dt;
+        continue;
+      }
       if (!d.popped && d.t >= FEEL.match.swellTime) {
         d.popped = true;
         this.popFx(d);
@@ -1280,7 +1297,7 @@ export class Renderer {
     }
     let n = 0;
     const M = FEEL.match;
-    for (const d of this.dying) if (d.t < (d.pullTo ? FEEL.merge.pullTime : M.swellTime + M.popTime)) this.dying[n++] = d;
+    for (const d of this.dying) if (d.t < (d.pullTo ? FEEL.merge.pullTime : d.toss ? FEEL.toss.time : M.swellTime + M.popTime)) this.dying[n++] = d;
     this.dying.length = n;
     this.updateCells(dt);
 
@@ -1368,6 +1385,66 @@ export class Renderer {
   }
 
 
+  /**
+   * How a piece hit by a power-up flies off: away from the nearest blast (a rocket's
+   * row sends pieces along the row, a bomb sends them out in a ring), kicked upward,
+   * spinning. Null when the board should stay calm (reduced motion, low quality).
+   */
+  private tossFrom(acts: Act[], r: number, c: number): Dying['toss'] {
+    if (settings.reducedMotion || settings.motion === 'A' || settings.tier === 'low') return undefined;
+    let best = acts[0];
+    let bd = Infinity;
+    for (const a of acts) {
+      const d = (a.r - r) ** 2 + (a.c - c) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = a;
+      }
+    }
+    const T = FEEL.toss;
+    // Deterministic per cell, so the same blast always looks the same.
+    const h = Math.sin((r * 12.9898 + c * 78.233) * 43758.5453);
+    const j = h - Math.floor(h);
+    let dx = c - best.c;
+    let dy = r - best.r;
+    const len = Math.hypot(dx, dy);
+    if (len < 0.01) {
+      dx = j - 0.5;
+      dy = -1;
+    } else {
+      dx /= len;
+      dy /= len;
+    }
+    const speed = T.speed * (0.8 + 0.5 * j);
+    if (best.kind === 'rocketH' || best.kind === 'rocketV' || best.kind === 'cross' || best.kind === 'bigCross') {
+      // A line blast pops pieces up out of the line (not along it, over their neighbors).
+      const along = best.kind === 'rocketV' ? 0 : dx;
+      return {
+        vx: along * 1.1 + (j - 0.5) * 2.2,
+        vy: -T.lift * (0.85 + 0.4 * j),
+        spin: (j < 0.5 ? -1 : 1) * T.spin * (0.6 + 0.8 * j),
+        rot: 0,
+      };
+    }
+    return {
+      vx: dx * speed,
+      vy: dy * speed * 0.6 - T.lift * (0.75 + 0.5 * j),
+      spin: (j < 0.5 ? -1 : 1) * T.spin * (0.6 + 0.8 * j),
+      rot: 0,
+    };
+  }
+
+  private fireSprite?: CanvasGradient;
+  /** The bomb's fireball fill: white-hot center, orange, then a red edge fading out (radius 64, scaled when drawn). */
+  private makeFire(ctx: Ctx): CanvasGradient {
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 64);
+    g.addColorStop(0, 'rgba(255, 252, 230, 1)');
+    g.addColorStop(0.3, 'rgba(255, 200, 80, 0.95)');
+    g.addColorStop(0.65, 'rgba(255, 110, 40, 0.6)');
+    g.addColorStop(1, 'rgba(200, 40, 30, 0)');
+    return g;
+  }
+
   /** Adds an effect; [tick] runs every frame while it is live (for trails). */
   private addFx(delay: number, dur: number, draw: Effect['draw'], start?: () => void, tick?: Effect['tick']): void {
     this.fx.push({ t: -delay, dur, draw, start, tick });
@@ -1416,7 +1493,7 @@ export class Renderer {
           // Trail: a cached gradient strip stretched from the start to the head.
           const len = Math.hypot(x1 - x0, y1 - y0);
           if (len > 1) {
-            const h = s * 0.4 * width;
+            const h = s * 0.55 * width;
             ctx.globalAlpha = 1 - p * 0.7;
             ctx.save();
             ctx.translate(x0, y0);
@@ -1497,6 +1574,18 @@ export class Renderer {
         const k = ease.cubicOut(p);
         const rad = (0.4 + k * radius) * s;
         ctx.globalCompositeOperation = 'lighter';
+        // A fireball: a hot orange core that swells fast and burns out.
+        const fire = Math.min(1, p * 4);
+        ctx.globalAlpha = (1 - p) * (1 - p) * 0.85;
+        ctx.fillStyle = this.fireSprite ??= this.makeFire(ctx);
+        const fr = rad * (0.55 + 0.25 * fire);
+        ctx.save();
+        ctx.translate(x * s, y * s);
+        ctx.scale(fr / 64, fr / 64);
+        ctx.beginPath();
+        ctx.arc(0, 0, 64, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
         ctx.globalAlpha = (1 - p) * 0.9;
         ctx.strokeStyle = '#ffe2a0';
         ctx.lineWidth = s * 0.32 * (1 - p) + 1;
@@ -2697,6 +2786,24 @@ export class Renderer {
           const q = 1 + d.t / W;
           sc = 1 + (FEEL.rocket.windUpScale - 1) * Math.sin(q * Math.PI * 0.5) + 0.05 * Math.sin(q * 40);
         }
+      } else if (d.toss && d.t > 0) {
+        // Knocked away: a quick pop toward the camera, then shrinking as it flies and falls.
+        const T = FEEL.toss;
+        const q = Math.min(1, d.t / T.time);
+        sc = q < 0.15 ? 1 + (T.scaleUp - 1) * ease.quadOut(q / 0.15) : T.scaleUp + (T.scaleEnd - T.scaleUp) * ease.quadIn((q - 0.15) / 0.85);
+        alpha = q < 0.6 ? 1 : 1 - (q - 0.6) / 0.4;
+        ctx.globalAlpha = alpha;
+        const x = (d.x + 0.5) * s;
+        const y = (d.y + 0.5) * s;
+        this.drawPiece(ctx, d.color, d.special, d.item, x, y, sc, sc, d.toss.rot, box);
+        if (d.t < T.flash) {
+          // The hit: the piece flashes white for a moment.
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = 1 - d.t / T.flash;
+          this.drawPiece(ctx, d.color, d.special, d.item, x, y, sc, sc, d.toss.rot, box);
+          ctx.globalCompositeOperation = 'source-over';
+        }
+        continue;
       } else if (d.t > 0) {
         if (d.pullTo) {
           const q = Math.min(1, d.t / FEEL.merge.pullTime);
