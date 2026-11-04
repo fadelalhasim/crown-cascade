@@ -2450,3 +2450,272 @@ html.reduce-motion .day.today b {
 .win-stars i.on {
   color: #ffc21f;
 }
+
+/* ---- simple screens: the same plain look as the windows, carried across every screen.
+   Flat solid colours, white rims instead of gold, one soft drop under each piece. */
+:root {
+  --sky: #3f78f0;
+  --sky-edge: #2350c0;
+  --card: #fff8e7;
+  --card-edge: #d9c79a;
+}
+
+/* top bar */
+.topbar .pill,
+.pill {
+  border: none;
+  background: var(--card);
+  box-shadow: 0 3px 0 var(--card-edge);
+  color: var(--ink);
+  text-shadow: none;
+}
+.topbar .pill span {
+  filter: none;
+}
+.pill.lives {
+  color: var(--ink);
+}
+.pill.lives.unlimited {
+  background: #ff7a8a;
+  color: #fff;
+  text-shadow: none;
+}
+.icon-btn {
+  border: none;
+  background: var(--sky);
+  box-shadow: 0 4px 0 var(--sky-edge);
+}
+
+/* play screen: a plain blue strip with white goal and move cards */
+.hud {
+  background: var(--sky);
+  border-bottom: none;
+  box-shadow: 0 4px 0 var(--sky-edge);
+}
+.hud-box {
+  border: none;
+  background: var(--card);
+  box-shadow: 0 4px 0 var(--card-edge);
+}
+.hud-label {
+  border: none;
+  background: var(--ink);
+  text-shadow: none;
+}
+.hud-medal {
+  border: 4px solid #fff;
+  background: #2f5fd0;
+  box-shadow: 0 4px 0 var(--sky-edge);
+}
+.hud-medal img,
+.hud-medal svg {
+  filter: none;
+}
+.score-row {
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+}
+
+/* booster bar: flat round buttons with a white rim */
+.booster,
+.round-btn {
+  border: 3px solid #fff;
+  background: #4fc93f;
+  box-shadow: 0 4px 0 #2a8f2a;
+}
+.booster.locked {
+  background: #c3cad8;
+  box-shadow: 0 4px 0 #9aa3b5;
+}
+.round-btn {
+  background: var(--sky);
+  box-shadow: 0 4px 0 var(--sky-edge);
+}
+.booster.active {
+  outline: 4px solid #ffc21f;
+}
+
+/* home: a plain progress card */
+.home-progress {
+  border: none;
+  background: var(--card);
+  box-shadow: 0 4px 0 var(--card-edge);
+}
+.area-progress.wide {
+  border: none;
+  background: #e3dccb;
+}
+.area-progress.wide b {
+  color: var(--ink);
+  text-shadow: none;
+}
+.area-progress.wide i {
+  background: #4fc93f;
+}
+.reward-chest {
+  filter: none;
+}
+
+/* home side buttons: a little smaller, so the stack leaves the castle tower clear */
+#home-hub.hub {
+  gap: 8px;
+}
+#home-hub .hub-btn {
+  width: 54px;
+  height: 58px;
+  padding: 0 0 4px;
+  border: none;
+  border-radius: 16px;
+  background: var(--sky);
+  box-shadow: 0 4px 0 var(--sky-edge);
+  font-size: 22px;
+}
+#home-hub .hub-btn small {
+  font-size: 11px;
+  text-shadow: none;
+}
+#home-hub .hub-btn .badge {
+  top: -5px;
+  left: -5px;
+}
+/* streak: the flame on top, the three dots in a row under it, clear of the bottom edge */
+#home-hub .hub-btn.streak-btn {
+  background: #9a6cf0;
+  box-shadow: 0 4px 0 #6a3fc0;
+}
+#home-hub .hub-btn .streak {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  padding-bottom: 2px;
+}
+#home-hub .hub-btn .streak span {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 20px;
+  line-height: 1.1;
+}
+#home-hub .hub-btn .streak i {
+  width: 10px;
+  height: 10px;
+  border-width: 2px;
+  border-color: #fff;
+  background: none;
+}
+#home-hub .hub-btn .streak i.on {
+  background: #ffc21f;
+  border-color: #ffc21f;
+}
+
+/* level map: a flat green field, plain round stops */
+.map-title {
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+}
+.map-scroll {
+  background: #6cc65a;
+  box-shadow: none;
+}
+.road-base {
+  stroke: rgba(255, 255, 255, 0.45);
+}
+.map-node {
+  border: 4px solid #fff;
+  background: #ffc21f;
+  box-shadow: 0 5px 0 #c98a10;
+}
+.map-node.locked {
+  background: #c3cad8;
+  box-shadow: 0 5px 0 #9aa3b5;
+}
+.map-node.current {
+  background: #4fc93f;
+  box-shadow: 0 5px 0 #2a8f2a;
+}
+.node-stars i {
+  text-shadow: none;
+}
+
+/* bottom navigation: one solid blue bar */
+.nav {
+  border-top: none;
+  background: var(--sky);
+  box-shadow: 0 -3px 0 var(--sky-edge);
+}
+.nav-tab .ico {
+  filter: none;
+}
+.nav-tab.home .ico {
+  border: 4px solid #fff;
+  background: #ff9a1b;
+  box-shadow: 0 4px 0 #c76a10;
+}
+.nav-tab.has-badge::after {
+  background: #ff5566;
+}
+
+/* settings and tasks: plain white rows on the cream card */
+.settings li,
+.tasks li {
+  border: none;
+  box-shadow: none;
+}
+.tasks li.current {
+  outline: 3px solid #ff9a1b;
+}
+.tasks li.done {
+  background: #d9f5c6;
+}
+.code-box {
+  border: none;
+  background: #fff;
+  color: var(--ink);
+}
+.code-note.need,
+.panel.offer .need {
+  color: #d23a3a;
+}
+
+/* win and lose: a flat banner, a plain coin chip, no extra glow */
+.ribbon {
+  border: none;
+  background: var(--sky);
+  text-shadow: none;
+  box-shadow: 0 4px 0 var(--sky-edge);
+}
+.ribbon::before,
+.ribbon::after {
+  border: none;
+  background: var(--sky-edge);
+}
+.fanfare svg {
+  filter: none;
+}
+.coin-total {
+  background: #ffe9b0;
+  color: var(--ink);
+}
+.offer-chip {
+  border: none;
+  background: #4fc93f;
+  box-shadow: 0 4px 0 #2a8f2a;
+  text-shadow: none;
+}
+.skip-hint {
+  border: none;
+  background: var(--ink);
+}
+.toast {
+  border: none;
+  background: var(--ink);
+}
+.mascot-big {
+  filter: none;
+}
+.tasks li.done {
+  opacity: 1;
+}
+.tasks li.done b {
+  color: #2a8f2a;
+}
