@@ -201,15 +201,12 @@ const es: Record<string, string> = {
   'لصق رمز': 'Pegar código',
   'متابعة': 'Continuar',
   'متوسطة': 'Media',
-  'متوقف': 'No',
   'متوقف مؤقتاً': 'En pausa',
   'معدّل الإطارات': 'Fotogramas por segundo',
   'معززات قبل البدء': 'Potenciadores iniciales',
   'معك 🪙 {coins}': 'Tienes 🪙 {coins}',
   'معك 🪙 {coins} — ينقصك 🪙 {missing}': 'Tienes 🪙 {coins}. Te faltan 🪙 {missing}',
   'معك 🪙 {coins}، ينقصك 🪙 {missing}': 'Tienes 🪙 {coins}. Te faltan 🪙 {missing}',
-  'مفعّل': 'Sí',
-  'مكتوم': 'Silenciado',
   'ممتلئة': 'Llenas',
   'منخفضة': 'Baja',
   'منصّة التاج': 'Pedestal de la corona',
@@ -239,6 +236,9 @@ const es: Record<string, string> = {
   '🔥 سلسلة الفوز بتنفتح بالمستوى {n}': '🔥 Las rachas se desbloquean en el nivel {n}',
   '🔨 اختر قطعة لتحطيمها': '🔨 Elige una pieza para romper',
   '🪙 {price} (غير كافية)': '🪙 {price} (no alcanza)',
+  'اللعب': 'Juego',
+  'الأداء': 'Rendimiento',
+  'التقدّم': 'Progreso',
 };
 
 export default es;

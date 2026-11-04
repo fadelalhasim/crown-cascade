@@ -339,7 +339,6 @@ function renderTopbar(): void {
   }
   setCounter($('coins'), save.coins);
   setCounter($('stars'), starsAvailable(save));
-  $('mute').textContent = save.muted ? '🔇' : '🔊';
 }
 
 /**
@@ -396,10 +395,40 @@ function taskAffordable(): boolean {
   return !!t && starsAvailable(save) >= t.cost;
 }
 
-attachTilt($('castle'), {
+const roomTilt = attachTilt($('castle'), {
   visible: () => !$('home').classList.contains('hidden'),
   still: () => settings.reducedMotion,
 });
+
+/**
+ * The room answers a tap: a built part hops and squashes with a sparkle, the room leans toward
+ * the finger; an unbuilt (ghost) part opens the task list so it can be built.
+ */
+{
+  const el = $('castle');
+  let down: [number, number] | null = null;
+  el.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]));
+  el.addEventListener('pointerup', (e) => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 10) return;
+    down = null;
+    const box = el.getBoundingClientRect();
+    roomTilt.nudge(((e.clientX - box.left) / box.width) * 2 - 1, ((e.clientY - box.top) / box.height) * 2 - 1);
+    // The topmost part under the finger (parts are drawn back to front).
+    const part = (e.target as Element).closest?.('.part');
+    if (!part) return;
+    if (part.classList.contains('ghost')) {
+      sfx.click();
+      openTasks();
+      return;
+    }
+    sfx.coin();
+    settings.vibrate(12);
+    part.classList.remove('poke');
+    void (part as HTMLElement).getBoundingClientRect();
+    part.classList.add('poke');
+    if (!settings.reducedMotion) overlay.burst(e.clientX, e.clientY, ['#ffe27a', '#ffffff', '#9ee0ff'], 10, 140, 0.5, 220);
+  });
+}
 
 function browseArea(step: number): void {
   const next = viewArea + step;
@@ -743,25 +772,36 @@ const QUALITY_LABEL: Record<string, string> = { auto: 'تلقائي', high: 'ع�
 
 /** Presentation settings (kept apart from the game save). */
 function openSettings(): void {
-  const row = (label: string, value: string, id: string) =>
-    `<li><span>${t(label)}</span><button class="btn small purple" data-set="${id}">${t(value)}</button></li>`;
-  const volume = (label: string, key: 'music' | 'sfx') =>
-    `<li class="volume"><span>${t(label)}</span><input type="range" min="0" max="1" step="0.05" value="${settings[key]}" data-vol="${key}" aria-label="${t(label)}"></li>`;
+  // Grouped like a game menu: each row an icon, a name, and its control (a switch, a choice or a slider).
+  const head = (label: string) => `<li class="set-head">${t(label)}</li>`;
+  const toggle = (icon: string, label: string, on: boolean, id: string) =>
+    `<li class="set-row"><span class="set-ico">${icon}</span><span class="set-name">${t(label)}</span>` +
+    `<button class="switch${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-label="${t(label)}" data-set="${id}"><i></i></button></li>`;
+  const choice = (icon: string, label: string, value: string, id: string) =>
+    `<li class="set-row"><span class="set-ico">${icon}</span><span class="set-name">${t(label)}</span>` +
+    `<button class="set-choice" data-set="${id}"><bdi>${t(value)}</bdi><b class="flip">‹</b></button></li>`;
+  const volume = (icon: string, label: string, key: 'music' | 'sfx') =>
+    `<li class="set-row volume"><span class="set-ico">${icon}</span><span class="set-name">${t(label)}</span>` +
+    `<input type="range" min="0" max="1" step="0.05" value="${settings[key]}" data-vol="${key}" aria-label="${t(label)}"></li>`;
   const panel = openModal(
-    `<h2>${t('الإعدادات')}</h2><ul class="tasks settings">` +
-      row('اللغة', LANGS.find((l) => l.id === getLang())!.name, 'lang') +
-      row('جودة المؤثرات', t(QUALITY_LABEL[settings.quality]) + (settings.quality === 'auto' ? ` (${t(QUALITY_LABEL[settings.tier])})` : ''), 'quality') +
-      row('تقليل الحركة', settings.reduceMotion ? 'مفعّل' : 'متوقف', 'motion') +
-      row('الاهتزاز', settings.vibration ? 'مفعّل' : 'متوقف', 'vibration') +
-      row('رموز الألوان (لعمى الألوان)', settings.colorblind ? 'مفعّل' : 'متوقف', 'colorblind') +
-      row('معدّل الإطارات', FPS_LABEL(settings.fps), 'fps') +
-      row('الصوت', save.muted ? 'مكتوم' : 'مفعّل', 'sound') +
-      row('الدروس التعليمية', save.tutorials.length ? 'أعِد عرضها' : 'جاهزة', 'tutorials') +
-      row('نقل التقدّم', 'نسخ الرمز', 'export') +
-      row('حقوق الخط', 'عرض', 'credits') +
-      row('استعادة التقدّم', 'لصق رمز', 'import') +
-      volume('الموسيقى', 'music') +
-      volume('المؤثرات الصوتية', 'sfx') +
+    `<h2>${t('الإعدادات')}</h2><ul class="settings">` +
+      head('الصوت') +
+      toggle('🔊', 'الصوت', !save.muted, 'sound') +
+      volume('🎵', 'الموسيقى', 'music') +
+      volume('🔔', 'المؤثرات الصوتية', 'sfx') +
+      toggle('📳', 'الاهتزاز', settings.vibration, 'vibration') +
+      head('اللعب') +
+      choice('🌐', 'اللغة', LANGS.find((l) => l.id === getLang())!.name, 'lang') +
+      toggle('🎨', 'رموز الألوان (لعمى الألوان)', settings.colorblind, 'colorblind') +
+      toggle('🐢', 'تقليل الحركة', settings.reduceMotion, 'motion') +
+      choice('🎓', 'الدروس التعليمية', save.tutorials.length ? 'أعِد عرضها' : 'جاهزة', 'tutorials') +
+      head('الأداء') +
+      choice('✨', 'جودة المؤثرات', t(QUALITY_LABEL[settings.quality]) + (settings.quality === 'auto' ? ` (${t(QUALITY_LABEL[settings.tier])})` : ''), 'quality') +
+      choice('⏱️', 'معدّل الإطارات', FPS_LABEL(settings.fps), 'fps') +
+      head('التقدّم') +
+      choice('📤', 'نقل التقدّم', 'نسخ الرمز', 'export') +
+      choice('📥', 'استعادة التقدّم', 'لصق رمز', 'import') +
+      choice('📜', 'حقوق الخط', 'عرض', 'credits') +
       '</ul>',
     [{ label: t('تم'), cls: 'green', onClick: closeModal }],
     { outside: true },
@@ -1819,11 +1859,6 @@ $('area-next').onclick = () => browseArea(1);
 $('lives-pill').onclick = () => (sfx.click(), noLives());
 $('skip-hint').onclick = () => game?.onTap([0, 0]);
 $('settings-btn').onclick = () => (sfx.click(), openSettings());
-$('mute').onclick = () => {
-  save.muted = sfx.muted = !save.muted;
-  store(save);
-  renderTopbar();
-};
 $('pause').onclick = () => {
   sfx.click();
   openModal(`<h2>${t('متوقف مؤقتاً')}</h2>` + (game && !game.ended ? streakWarning() : ''), [

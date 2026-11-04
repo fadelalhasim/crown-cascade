@@ -201,15 +201,12 @@ const en: Record<string, string> = {
   'لصق رمز': 'Paste code',
   'متابعة': 'Continue',
   'متوسطة': 'Medium',
-  'متوقف': 'Off',
   'متوقف مؤقتاً': 'Paused',
   'معدّل الإطارات': 'Frame rate',
   'معززات قبل البدء': 'Boosters before you start',
   'معك 🪙 {coins}': 'You have 🪙 {coins}',
   'معك 🪙 {coins} — ينقصك 🪙 {missing}': 'You have 🪙 {coins}. You need 🪙 {missing} more',
   'معك 🪙 {coins}، ينقصك 🪙 {missing}': 'You have 🪙 {coins}. You need 🪙 {missing} more',
-  'مفعّل': 'On',
-  'مكتوم': 'Muted',
   'ممتلئة': 'Full',
   'منخفضة': 'Low',
   'منصّة التاج': 'Crown pedestal',
@@ -239,6 +236,9 @@ const en: Record<string, string> = {
   '🔥 سلسلة الفوز بتنفتح بالمستوى {n}': '🔥 Win streaks unlock at level {n}',
   '🔨 اختر قطعة لتحطيمها': '🔨 Pick a piece to smash',
   '🪙 {price} (غير كافية)': '🪙 {price} (not enough)',
+  'اللعب': 'Gameplay',
+  'الأداء': 'Performance',
+  'التقدّم': 'Progress',
 };
 
 export default en;

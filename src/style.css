@@ -2765,3 +2765,153 @@ html.reduce-motion .day.today b {
 html[dir='ltr'] .flip {
   transform: scaleX(-1);
 }
+
+/* ---- settings: sections of rows, each with an icon, a name and its control */
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: start;
+}
+.settings .set-head {
+  margin: 8px 6px 0;
+  color: #8a7a5a;
+  font-size: 15px;
+}
+.settings .set-head:first-child {
+  margin-top: 0;
+}
+.settings .set-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 17px;
+}
+.set-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: #e3f1ff;
+  font-size: 19px;
+}
+.set-name {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.2;
+}
+.settings .set-row.volume input {
+  flex: 0 1 120px;
+  width: 120px;
+  height: 36px;
+  accent-color: #4fc93f;
+}
+/* An on/off switch: green and knob to the end when on. */
+.switch {
+  flex: none;
+  position: relative;
+  width: 54px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 16px;
+  background: #c3cad8;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.switch i {
+  position: absolute;
+  top: 3px;
+  inset-inline-start: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15);
+  transition: inset-inline-start 0.2s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.switch.on {
+  background: #4fc93f;
+}
+.switch.on i {
+  inset-inline-start: 25px;
+}
+.set-choice {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 55%;
+  min-height: 36px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 12px;
+  background: #efe3ff;
+  color: #6a3fc0;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.set-choice bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.set-choice b {
+  font-weight: inherit;
+  opacity: 0.7;
+}
+.set-choice:active,
+.switch:active {
+  transform: scale(0.95);
+}
+
+/* ---- the room answers a tap: the touched part hops and squashes (main.ts) */
+.room3d .part.poke {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: part-poke 0.6s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+@keyframes part-poke {
+  25% {
+    transform: translateY(-9%) scale(0.94, 1.08);
+  }
+  50% {
+    transform: translateY(0) scale(1.08, 0.92);
+  }
+  75% {
+    transform: scale(0.98, 1.03);
+  }
+}
+html.reduce-motion .room3d .part.poke {
+  animation: none;
+}
+.room3d .part:not(.ghost) {
+  cursor: pointer;
+}
+
+/* The sky meets the screen without a seam: the fade sits on the drawing itself, not on its box
+   (the box is taller than the drawing, so its fade ended above the drawing's top edge). */
+#home .castle {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+#home .castle svg {
+  -webkit-mask-image: linear-gradient(transparent, #000 18%, #000 88%, transparent);
+  mask-image: linear-gradient(transparent, #000 18%, #000 88%, transparent);
+}
+/* (the older ".settings li span { flex: 1 }" must not stretch the icon tile) */
+.settings .set-row .set-ico {
+  flex: none;
+}

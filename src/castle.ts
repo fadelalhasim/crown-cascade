@@ -408,7 +408,7 @@ export function currentArea(done: Set<string>): number {
 const FLAT = new Set(['ground', 'fountain', 'kg-path', 'kg-pond', 'th-floor', 'th-carpet', 'hb-bunting', 'lb-rug']);
 
 /** How many stacked copies make a part's solid side (more reads deeper, costs more to paint). */
-export const DEPTH_STEPS = 6;
+export const DEPTH_STEPS = 8;
 const FLAT_STEPS = 2;
 
 /**

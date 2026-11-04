@@ -22,7 +22,7 @@ export function tiltVars(x: number, y: number): Record<string, string> {
   };
 }
 
-export function attachTilt(el: HTMLElement, opts: TiltOptions): void {
+export function attachTilt(el: HTMLElement, opts: TiltOptions): { nudge(nx: number, ny: number): void } {
   let x = 0;
   let y = 0;
   let tx = 0;
@@ -83,4 +83,12 @@ export function attachTilt(el: HTMLElement, opts: TiltOptions): void {
     aim((e.gamma - base[0]) / 18, (e.beta - base[1]) / 24);
   });
   paint();
+  return {
+    /** A tap: the room leans toward the touched spot for a moment, then settles back. */
+    nudge(nx: number, ny: number) {
+      if (dragging) return;
+      aim(nx * 0.7, ny * 0.5);
+      window.setTimeout(() => !dragging && aim(0, 0), 260);
+    },
+  };
 }
