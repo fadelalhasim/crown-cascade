@@ -149,10 +149,10 @@ const DIRS: Pos[] = [
   [-1, 0],
 ];
 /** Seconds between cells as a line clear travels (the view's rockets match it). */
-export const LINE_STEP = 0.035;
+export const LINE_STEP = 0.055;
 /** Delay before a special set off by another one fires (presentation only). */
-export const CHAIN_GAP = 0.075;
-export const PROP_FLIGHT = 0.45;
+export const CHAIN_GAP = 0.11;
+export const PROP_FLIGHT = 0.65;
 
 export function countLayout(layout: string[], type: 'box' | 'grass' | 'items' | 'carpet'): number {
   const chars = type === 'box' ? 'bB' : type === 'grass' ? 'g' : type === 'carpet' ? 'c' : '*';
