@@ -1,3 +1,4 @@
+import { t } from './i18n';
 /**
  * The game's own character: a young queen with a brown braid, a teal gown
  * with a gold collar and a small crown with a star gem (the game's emblem).
@@ -119,5 +120,5 @@ export function mascot(mood: Mood = 'happy', view: 'bust' | 'full' = 'full'): st
     `<polygon points="${star(100, 46, 11)}" fill="#ff5a8a" stroke="#a02050" stroke-width="2" stroke-linejoin="round"/>` +
     `<circle cx="72" cy="34" r="4" fill="#fff6c8" stroke="${GOLD_DARK}" stroke-width="1.5"/><circle cx="128" cy="34" r="4" fill="#fff6c8" stroke="${GOLD_DARK}" stroke-width="1.5"/>` +
     sparkles(mood);
-  return `<svg viewBox="${viewBox}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="الملكة">${body}</svg>`;
+  return `<svg viewBox="${viewBox}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${t('الملكة')}">${body}</svg>`;
 }

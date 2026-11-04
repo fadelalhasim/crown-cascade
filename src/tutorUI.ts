@@ -5,6 +5,7 @@ import type { Sfx } from './audio';
 import { FEEL } from './feel/feelConfig';
 import { settings } from './feel/settings';
 import type { Script, TutorStep } from './tutorial';
+import { t } from './i18n';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -104,10 +105,10 @@ export class TutorUI {
     if (this.step || this.script) return;
     window.clearTimeout(this.sayTimer);
     this.saying = onAction ?? null;
-    this.text.textContent = text;
+    this.text.textContent = t(text);
     const btn = this.caption.querySelector('button')!;
     btn.hidden = action === null;
-    btn.textContent = action ?? '';
+    btn.textContent = action ? t(action) : '';
     this.caption.classList.remove('hidden');
     if (seconds > 0) this.sayTimer = window.setTimeout(() => this.unsay(), seconds * 1000);
   }
@@ -177,10 +178,10 @@ export class TutorUI {
     this.step = step;
     g.lock = step.kind === 'swap' ? { a: step.a, b: step.b } : step.kind === 'tap' ? { a: step.p, b: step.p } : null;
     g.lockAll = step.kind === 'look';
-    this.text.textContent = step.caption;
+    this.text.textContent = t(step.caption);
     const btn = this.caption.querySelector('button')!;
     btn.hidden = false;
-    btn.textContent = 'تخطي';
+    btn.textContent = t('تخطي');
     window.clearTimeout(this.sayTimer);
     this.caption.classList.remove('hidden');
     this.root.classList.remove('on');

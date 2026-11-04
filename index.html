@@ -17,36 +17,36 @@
     <div id="app">
       <header id="topbar" class="topbar">
         <button id="lives-pill" class="pill lives">
-          <span>❤️</span><b id="lives">5</b><small id="lives-timer">ممتلئة</small>
+          <span>❤️</span><b id="lives">5</b><small id="lives-timer" data-i18n="ممتلئة">ممتلئة</small>
         </button>
         <div class="pill"><span>🪙</span><b id="coins">0</b></div>
         <div class="pill"><span>⭐</span><b id="stars">0</b></div>
-        <button id="mute" class="icon-btn" aria-label="الصوت">🔊</button>
+        <button id="mute" class="icon-btn" data-i18n-aria="الصوت" aria-label="الصوت">🔊</button>
       </header>
 
       <section id="home" class="screen with-topbar">
         <h1 class="logo">Crown <span>Cascade</span></h1>
-        <div class="home-progress" aria-label="تقدّم ترميم المنطقة">
+        <div class="home-progress" data-i18n-aria="تقدّم ترميم المنطقة" aria-label="تقدّم ترميم المنطقة">
           <div class="area-progress wide"><i id="area-bar"></i><b id="area-count"></b></div>
           <span class="reward-chest" aria-hidden="true">🎁</span>
         </div>
         <div class="area-head">
-          <button id="area-prev" class="icon-btn" aria-label="المنطقة السابقة">›</button>
+          <button id="area-prev" class="icon-btn" data-i18n-aria="المنطقة السابقة" aria-label="المنطقة السابقة"><span class="flip">›</span></button>
           <div class="area-title"><h2 id="area-name" class="area-name"></h2></div>
-          <button id="area-next" class="icon-btn" aria-label="المنطقة التالية">‹</button>
+          <button id="area-next" class="icon-btn" data-i18n-aria="المنطقة التالية" aria-label="المنطقة التالية"><span class="flip">‹</span></button>
           <div id="home-hub" class="hub"></div>
         </div>
         <div id="castle" class="castle"></div>
         <div class="home-actions">
           <button id="play-btn" class="btn green big">المستوى 1</button>
-          <button id="tasks-btn" class="btn orange big">المهام <small id="tasks-progress"></small></button>
+          <button id="tasks-btn" class="btn orange big"><span data-i18n="المهام">المهام</span> <small id="tasks-progress"></small></button>
         </div>
       </section>
 
       <section id="map" class="screen with-topbar hidden">
         <div class="map-head">
-          <button id="map-back" class="icon-btn" aria-label="رجوع">➜</button>
-          <h2 class="map-title">خريطة المستويات</h2>
+          <button id="map-back" class="icon-btn" data-i18n-aria="رجوع" aria-label="رجوع"><span class="flip">➜</span></button>
+          <h2 class="map-title" data-i18n="خريطة المستويات">خريطة المستويات</h2>
           <div id="map-hub" class="hub small"></div>
         </div>
         <div id="map-scroll" class="map-scroll"><div id="map-path" class="map-path"></div></div>
@@ -60,34 +60,34 @@
           </div>
           <div id="hud-medal" class="hud-medal" aria-hidden="true"></div>
           <div class="hud-box hud-moves">
-            <div class="hud-label">الحركات</div>
+            <div class="hud-label" data-i18n="الحركات">الحركات</div>
             <b id="moves">0</b>
           </div>
         </header>
-        <div class="score-row"><span>النقاط</span><b id="score">0</b><div id="tutor-caption" class="tutor-caption hidden" role="status"><span></span><button type="button">تخطي</button></div></div>
+        <div class="score-row"><span data-i18n="النقاط">النقاط</span><b id="score">0</b><div id="tutor-caption" class="tutor-caption hidden" role="status"><span></span><button type="button" data-i18n="تخطي">تخطي</button></div></div>
         <div id="board-wrap">
           <div class="board-stack"><div class="board-rays" aria-hidden="true"></div><div class="board-glow" aria-hidden="true"></div><canvas id="floor" aria-hidden="true"></canvas><canvas id="board"></canvas><div class="board-vignette" aria-hidden="true"></div></div>
           <div id="almost" class="almost-goals hidden" aria-hidden="true"></div>
-          <button id="skip-hint" class="skip-hint hidden">اضغط للتخطي ⏩</button>
+          <button id="skip-hint" class="skip-hint hidden" data-i18n="اضغط للتخطي ⏩">اضغط للتخطي ⏩</button>
         </div>
         <footer class="booster-bar">
           <div id="boosters" class="boosters"></div>
-          <button id="pause" class="round-btn" aria-label="إيقاف مؤقت">⚙️</button>
+          <button id="pause" class="round-btn" data-i18n-aria="إيقاف مؤقت" aria-label="إيقاف مؤقت">⚙️</button>
         </footer>
       </section>
 
-      <nav id="nav" class="nav hidden" aria-label="التنقّل">
-        <button id="map-btn" class="nav-tab"><span class="ico">🗺️</span>الخريطة</button>
-        <button id="nav-daily" class="nav-tab"><span class="ico">🎁</span>الهدايا</button>
-        <button id="nav-home" class="nav-tab home"><span class="ico">🏰</span>الرئيسية</button>
-        <button id="nav-streak" class="nav-tab"><span class="ico">🔥</span>السلسلة</button>
-        <button id="settings-btn" class="nav-tab"><span class="ico">⚙️</span>الإعدادات</button>
+      <nav id="nav" class="nav hidden" data-i18n-aria="التنقّل" aria-label="التنقّل">
+        <button id="map-btn" class="nav-tab"><span class="ico">🗺️</span><span data-i18n="الخريطة">الخريطة</span></button>
+        <button id="nav-daily" class="nav-tab"><span class="ico">🎁</span><span data-i18n="الهدايا">الهدايا</span></button>
+        <button id="nav-home" class="nav-tab home"><span class="ico">🏰</span><span data-i18n="الرئيسية">الرئيسية</span></button>
+        <button id="nav-streak" class="nav-tab"><span class="ico">🔥</span><span data-i18n="السلسلة">السلسلة</span></button>
+        <button id="settings-btn" class="nav-tab"><span class="ico">⚙️</span><span data-i18n="الإعدادات">الإعدادات</span></button>
       </nav>
 
       <div id="tutor" class="tutor hidden" aria-hidden="true"></div>
       <div class="rotate-screen" role="alert">
         <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="18" y="6" width="28" height="52" rx="6" fill="#fff" stroke="#3b2a55" stroke-width="3"/><rect x="22" y="12" width="20" height="36" rx="2" fill="#6a7cff"/><circle cx="32" cy="53" r="2.2" fill="#3b2a55"/></svg>
-        <div>دوّر الجوال للوضع العمودي</div>
+        <div data-i18n="دوّر الجوال للوضع العمودي">دوّر الجوال للوضع العمودي</div>
       </div>
       <div id="modal" class="modal hidden"><div id="panel" class="panel"></div></div>
       <canvas id="fx-overlay" aria-hidden="true"></canvas>

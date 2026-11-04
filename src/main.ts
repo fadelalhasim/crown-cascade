@@ -3,6 +3,9 @@ import { goalTotal, type GoalSpec, type LevelDef, type PreBooster } from './boar
 import { Sfx } from './audio';
 import { AREAS, areaDone, areaSvg, currentArea } from './castle';
 import { attachTilt } from './tilt';
+import { LANGS, applyDocument, getLang, initLang, setLang, t, type Lang } from './i18n';
+/** t() under a second name, for code where `t` is a task. */
+const tr = t;
 import { ECONOMY, IN_LEVEL, PRE_LEVEL, coinsForStars, offerPrice, type BoosterKind } from './economy';
 import { Game, type GameUI, type TargetBooster } from './game';
 import { getLevel } from './levels';
@@ -32,6 +35,8 @@ import { COMBO_FROM_LEVEL, COMBO_SCRIPT, boosterLessons, findCombo, scriptsFor, 
 const $ = (id: string) => document.getElementById(id)!;
 
 const save = load();
+// A returning player keeps Arabic; a new one starts in the device's language (changeable in settings).
+initLang(save.stats.firstPlayMs !== null || save.level > 1);
 const sfx = new Sfx();
 sfx.muted = save.muted;
 const canvas = $('board') as HTMLCanvasElement;
@@ -149,16 +154,16 @@ function renderHub(): void {
     if (dailyUnlocked(save)) {
       const b = document.createElement('button');
       b.className = 'hub-btn';
-      b.setAttribute('aria-label', 'الهدايا اليومية');
-      b.innerHTML = `<span>🎁</span><small>الهدية</small>${dailyReady(save, now()) ? '<i class="badge"></i>' : ''}`;
+      b.setAttribute('aria-label', t('الهدايا اليومية'));
+      b.innerHTML = `<span>🎁</span><small>${t('الهدية')}</small>${dailyReady(save, now()) ? '<i class="badge"></i>' : ''}`;
       b.onclick = () => (sfx.click(), openDaily());
       hub.append(b);
     }
     if (taskAffordable()) {
       const c = document.createElement('button');
       c.className = 'hub-btn';
-      c.setAttribute('aria-label', 'مهمة القلعة جاهزة');
-      c.innerHTML = '<span>🏰</span><small>ترميم</small><i class="badge"></i>';
+      c.setAttribute('aria-label', t('مهمة القلعة جاهزة'));
+      c.innerHTML = `<span>🏰</span><small>${t('ترميم')}</small><i class="badge"></i>`;
       c.onclick = () => {
         sfx.click();
         if ($('home').classList.contains('hidden')) show('home');
@@ -179,11 +184,11 @@ function renderHub(): void {
 function openStreakInfo(): void {
   const rows = META.streakGifts
     .slice(1)
-    .map((g, i) => `<li class="${save.streak === i + 1 ? 'current' : ''}"><span class="flames">${'🔥'.repeat(i + 1)}</span><b>${g.map((b) => BOOSTER_ICON[b]).join('')}</b><small>${i + 1} فوز</small></li>`)
+    .map((g, i) => `<li class="${save.streak === i + 1 ? 'current' : ''}"><span class="flames">${'🔥'.repeat(i + 1)}</span><b>${g.map((b) => BOOSTER_ICON[b]).join('')}</b><small>${t('{n} فوز', { n: i + 1 })}</small></li>`)
     .join('');
   openModal(
-    `<h2>سلسلة الفوز</h2><p class="sub">${streakMeter()}</p><p class="sub small">كل فوز ورا بعض بيعطيك معززات مجانية ببداية المستوى الجاي. الخسارة أو الطلوع من المستوى بيرجّعها للصفر.</p><ul class="streak-steps">${rows}</ul>`,
-    [{ label: 'تمام', cls: 'gray', onClick: closeModal }],
+    `<h2>${t('سلسلة الفوز')}</h2><p class="sub">${streakMeter()}</p><p class="sub small">${t('كل فوز ورا بعض بيعطيك معززات مجانية ببداية المستوى الجاي. الخسارة أو الطلوع من المستوى بيرجّعها للصفر.')}</p><ul class="streak-steps">${rows}</ul>`,
+    [{ label: t('تمام'), cls: 'gray', onClick: closeModal }],
   );
 }
 
@@ -192,7 +197,7 @@ function rewardLabels(r: Reward): string[] {
   const out: string[] = [];
   if (r.coins) out.push(`🪙 ${r.coins}`);
   for (const [k, n] of Object.entries(r.boosters ?? {})) out.push(`${BOOSTER_ICON[k as BoosterKind]} ${n}`);
-  if (r.unlimitedMinutes) out.push(`❤️∞ ${r.unlimitedMinutes >= 60 ? `${r.unlimitedMinutes / 60} س` : `${r.unlimitedMinutes} د`}`);
+  if (r.unlimitedMinutes) out.push(`❤️∞ ${r.unlimitedMinutes >= 60 ? t('{n} س', { n: r.unlimitedMinutes / 60 }) : t('{n} د', { n: r.unlimitedMinutes })}`);
   return out;
 }
 
@@ -209,17 +214,17 @@ function openDaily(): void {
   const tiles = META.daily
     .map((_, k) => {
       const state = k < next ? 'claimed' : k === next && ready ? 'today' : 'future';
-      return `<button type="button" class="day ${state}${k === 6 ? ' chest' : ''}" data-day="${k}"><small>اليوم ${k + 1}</small><b>${k === 6 ? '👑' : k < next ? '✓' : '🎁'}</b></button>`;
+      return `<button type="button" class="day ${state}${k === 6 ? ' chest' : ''}" data-day="${k}"><small>${t('اليوم {n}', { n: k + 1 })}</small><b>${k === 6 ? '👑' : k < next ? '✓' : '🎁'}</b></button>`;
     })
     .join('');
   const panel = openModal(
-    `<h2>هدايا يومية</h2><p class="sub small daily-note">${ready ? 'هدية اليوم جاهزة!' : DAILY_DONE}</p><div class="daily-grid">${tiles}<div class="day-peek hidden" role="status"></div></div>`,
+    `<h2>${t('هدايا يومية')}</h2><p class="sub small daily-note">${ready ? t('هدية اليوم جاهزة!') : t(DAILY_DONE)}</p><div class="daily-grid">${tiles}<div class="day-peek hidden" role="status"></div></div>`,
     ready
       ? [
-          { label: 'استلم الهدية', cls: 'green big', onClick: () => claimToday(panel) },
-          { label: 'لاحقاً', cls: 'gray', onClick: closeModal },
+          { label: t('استلم الهدية'), cls: 'green big', onClick: () => claimToday(panel) },
+          { label: t('لاحقاً'), cls: 'gray', onClick: closeModal },
         ]
-      : [{ label: 'تمام', cls: 'gray', onClick: closeModal }],
+      : [{ label: t('تمام'), cls: 'gray', onClick: closeModal }],
   );
   wireDayPeek(panel);
 }
@@ -266,9 +271,9 @@ function claimToday(panel: HTMLElement): void {
   tile.querySelector('b')!.textContent = '✓';
   sfx.gift();
   settings.vibrate(FEEL.haptics.daily);
-  panel.querySelector('.daily-note')!.textContent = DAILY_DONE;
+  panel.querySelector('.daily-note')!.textContent = t(DAILY_DONE);
   hideDayPeek(panel);
-  setActions([{ label: 'تمام', cls: 'green', onClick: closeModal }], closeModal);
+  setActions([{ label: t('تمام'), cls: 'green', onClick: closeModal }], closeModal);
   flyReward(tile, claim.reward);
 }
 
@@ -321,7 +326,7 @@ function renderTopbar(): void {
     $('lives-timer').textContent = formatLong(unlimited);
   } else {
     setCounter($('lives'), n);
-    $('lives-timer').textContent = next === null ? 'ممتلئة' : formatCountdown(next);
+    $('lives-timer').textContent = next === null ? t('ممتلئة') : formatCountdown(next);
   }
   const visible = !$('topbar').classList.contains('hidden');
   // Lives filled up while the game was open: a small, satisfying moment on the counter.
@@ -372,10 +377,10 @@ function renderHome(fresh?: string): void {
   const area = AREAS[viewArea];
   $('home').dataset.area = area.id; // each area has its own sky/ground colors behind the room
   $('castle').innerHTML = areaSvg(area, done, fresh);
-  $('area-name').textContent = `${area.icon} ${area.name}${areaDone(area, done) ? ' ✓' : ''}`;
+  $('area-name').textContent = `${area.icon} ${t(area.name)}${areaDone(area, done) ? ' ✓' : ''}`;
   ($('area-prev') as HTMLButtonElement).disabled = viewArea === 0;
   ($('area-next') as HTMLButtonElement).disabled = viewArea >= cur;
-  $('play-btn').textContent = `المستوى ${save.level}`;
+  $('play-btn').textContent = t('المستوى {n}', { n: save.level });
   const tasks = AREAS[cur].tasks;
   $('tasks-progress').textContent = `${tasks.filter((t) => done.has(t.id)).length}/${tasks.length}`;
   const shown = area.tasks;
@@ -732,19 +737,20 @@ function goalItem(kind: GoalKind, color: number, count: number, size: number): {
 // ------------------------------------------------------------------ settings
 
 const FPS_LABEL = (f: FpsChoice) =>
-  f === 'auto' ? `تلقائي (${pacer.target('auto')})` : f === 60 ? '60' : '30 (توفير البطارية)';
+  f === 'auto' ? `${t('تلقائي')} (${pacer.target('auto')})` : f === 60 ? '60' : t('30 (توفير البطارية)');
 
 const QUALITY_LABEL: Record<string, string> = { auto: 'تلقائي', high: 'عالية', medium: 'متوسطة', low: 'منخفضة' };
 
 /** Presentation settings (kept apart from the game save). */
 function openSettings(): void {
   const row = (label: string, value: string, id: string) =>
-    `<li><span>${label}</span><button class="btn small purple" data-set="${id}">${value}</button></li>`;
+    `<li><span>${t(label)}</span><button class="btn small purple" data-set="${id}">${t(value)}</button></li>`;
   const volume = (label: string, key: 'music' | 'sfx') =>
-    `<li class="volume"><span>${label}</span><input type="range" min="0" max="1" step="0.05" value="${settings[key]}" data-vol="${key}" aria-label="${label}"></li>`;
+    `<li class="volume"><span>${t(label)}</span><input type="range" min="0" max="1" step="0.05" value="${settings[key]}" data-vol="${key}" aria-label="${t(label)}"></li>`;
   const panel = openModal(
-    '<h2>الإعدادات</h2><ul class="tasks settings">' +
-      row('جودة المؤثرات', QUALITY_LABEL[settings.quality] + (settings.quality === 'auto' ? ` (${QUALITY_LABEL[settings.tier]})` : ''), 'quality') +
+    `<h2>${t('الإعدادات')}</h2><ul class="tasks settings">` +
+      row('اللغة', LANGS.find((l) => l.id === getLang())!.name, 'lang') +
+      row('جودة المؤثرات', t(QUALITY_LABEL[settings.quality]) + (settings.quality === 'auto' ? ` (${t(QUALITY_LABEL[settings.tier])})` : ''), 'quality') +
       row('تقليل الحركة', settings.reduceMotion ? 'مفعّل' : 'متوقف', 'motion') +
       row('الاهتزاز', settings.vibration ? 'مفعّل' : 'متوقف', 'vibration') +
       row('رموز الألوان (لعمى الألوان)', settings.colorblind ? 'مفعّل' : 'متوقف', 'colorblind') +
@@ -757,7 +763,7 @@ function openSettings(): void {
       volume('الموسيقى', 'music') +
       volume('المؤثرات الصوتية', 'sfx') +
       '</ul>',
-    [{ label: 'تم', cls: 'green', onClick: closeModal }],
+    [{ label: t('تم'), cls: 'green', onClick: closeModal }],
     { outside: true },
   );
   panel.querySelectorAll<HTMLInputElement>('[data-vol]').forEach((input) => {
@@ -793,6 +799,8 @@ function openSettings(): void {
           settings.framePeriod = 1 / pacer.target(settings.fps);
           break;
         }
+        case 'lang':
+          return openLanguages();
         case 'export':
           return openExport();
         case 'credits':
@@ -822,11 +830,11 @@ function openSettings(): void {
 /** Credits and licenses: the fonts (SIL OFL 1.1) and where the art comes from. */
 function openCredits(): void {
   const panel = openModal(
-    '<h2>الحقوق</h2><p class="sub small">الأصوات والموسيقى مصنوعة بالكود، والرسومات أصلية خاصة باللعبة.</p>' +
-      '<p class="sub small">خط <b>Lalezar</b>، حقوق © 2015 The Lalezar Project Authors، مرخّص بـ SIL Open Font License 1.1.</p>' +
-      '<p class="sub small">خط <b>Lilita One</b>، حقوق © 2011 Juan Montoreano، مرخّص بـ SIL Open Font License 1.1.</p>' +
+    `<h2>${t('الحقوق')}</h2><p class="sub small">${t('الأصوات والموسيقى مصنوعة بالكود، والرسومات أصلية خاصة باللعبة.')}</p>` +
+      `<p class="sub small">${t('خط {font}، حقوق © {owner}، مرخّص بـ SIL Open Font License 1.1.', { font: '<b>Lalezar</b>', owner: '2015 The Lalezar Project Authors' })}</p>` +
+      `<p class="sub small">${t('خط {font}، حقوق © {owner}، مرخّص بـ SIL Open Font License 1.1.', { font: '<b>Lilita One</b>', owner: '2011 Juan Montoreano' })}</p>` +
       '<textarea class="code-box license" readonly rows="8" dir="ltr"></textarea>',
-    [{ label: 'إغلاق', cls: 'gray', onClick: closeModal }],
+    [{ label: t('إغلاق'), cls: 'gray', onClick: closeModal }],
   );
   const box = panel.querySelector('textarea') as HTMLTextAreaElement;
   box.value = 'Loading…';
@@ -839,25 +847,54 @@ function openCredits(): void {
 // ------------------------------------------------------------------ progress codes
 
 /** Shows the progress code to copy (for moving progress between the browser, the installed app and the APK). */
+/** The language list: switching re-labels the whole interface in place (no reload, no lost level). */
+function openLanguages(): void {
+  const panel = openModal(
+    `<h2>${t('اللغة')}</h2><ul class="tasks settings">` +
+      LANGS.map((l) => `<li><span><bdi>${l.name}</bdi></span><button class="btn small ${l.id === getLang() ? 'green' : 'purple'}" data-lang="${l.id}">${l.id === getLang() ? '✓' : '›'}</button></li>`).join('') +
+      '</ul>',
+    [{ label: t('رجوع'), cls: 'gray', onClick: openSettings }],
+    { outside: true },
+  );
+  panel.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((btn) => {
+    btn.onclick = () => {
+      sfx.click();
+      setLang(btn.dataset.lang as Lang);
+      relabel();
+      openSettings();
+    };
+  });
+}
+
+/** Re-draws every visible label in the current language. */
+function relabel(): void {
+  applyDocument();
+  renderTopbar();
+  renderHub();
+  if (!$('home').classList.contains('hidden')) renderHome();
+  if (!$('map').classList.contains('hidden')) renderMap();
+  if (game) $('level-label').textContent = t('المستوى {n}', { n: game.def.id });
+}
+
 function openExport(): void {
   const code = exportProgress(save);
   const panel = openModal(
-    '<h2>نقل التقدّم</h2><p class="sub small">انسخ هذا الرمز والصقه في "استعادة التقدّم" بالنسخة الثانية من اللعبة.</p>' +
+    `<h2>${t('نقل التقدّم')}</h2><p class="sub small">${t('انسخ هذا الرمز والصقه في "استعادة التقدّم" بالنسخة الثانية من اللعبة.')}</p>` +
       '<textarea class="code-box" readonly rows="4"></textarea><p class="sub small code-note"></p>',
     [
       {
-        label: 'نسخ',
+        label: t('نسخ'),
         cls: 'green',
         onClick: () => {
           const box = panel.querySelector('textarea')!;
           box.select();
           const note = panel.querySelector('.code-note')!;
           void (navigator.clipboard?.writeText(code) ?? Promise.reject())
-            .then(() => (note.textContent = 'تم النسخ ✓'))
-            .catch(() => (note.textContent = document.execCommand?.('copy') ? 'تم النسخ ✓' : 'اضغط مطوّلاً على الرمز وانسخه'));
+            .then(() => (note.textContent = t('تم النسخ ✓')))
+            .catch(() => (note.textContent = document.execCommand?.('copy') ? t('تم النسخ ✓') : t('اضغط مطوّلاً على الرمز وانسخه')));
         },
       },
-      { label: 'إغلاق', cls: 'gray', onClick: closeModal },
+      { label: t('إغلاق'), cls: 'gray', onClick: closeModal },
     ],
   );
   (panel.querySelector('textarea') as HTMLTextAreaElement).value = code;
@@ -866,35 +903,35 @@ function openExport(): void {
 /** Pastes a progress code: validates it, shows what it holds, and asks before replacing anything. */
 function openImport(): void {
   const panel = openModal(
-    '<h2>استعادة التقدّم</h2><p class="sub small">الصق رمز التقدّم هنا.</p><textarea class="code-box" rows="4" dir="ltr"></textarea><p class="sub small code-note"></p>',
+    `<h2>${t('استعادة التقدّم')}</h2><p class="sub small">${t('الصق رمز التقدّم هنا.')}</p>` + '<textarea class="code-box" rows="4" dir="ltr"></textarea><p class="sub small code-note"></p>',
     [
       {
-        label: 'تحقّق',
+        label: t('تحقّق'),
         cls: 'green',
         onClick: () => {
           const code = (panel.querySelector('textarea') as HTMLTextAreaElement).value;
           const r = importProgress(code);
           const note = panel.querySelector('.code-note')!;
           if (!r.ok) {
-            note.textContent = IMPORT_ERRORS[r.error];
+            note.textContent = t(IMPORT_ERRORS[r.error]);
             note.classList.add('need');
             return;
           }
           confirmImport(r.data, r.summary);
         },
       },
-      { label: 'إلغاء', cls: 'gray', onClick: closeModal },
+      { label: t('إلغاء'), cls: 'gray', onClick: closeModal },
     ],
   );
 }
 
 function confirmImport(data: SaveData, s: { level: number; stars: number; coins: number }): void {
   openModal(
-    `<h2>استبدال التقدّم؟</h2><p class="sub">الرمز فيه: المستوى ${s.level} · ⭐ ${s.stars} · 🪙 ${s.coins}</p>` +
-      `<p class="sub small">تقدّمك الحالي هنا (المستوى ${save.level} · 🪙 ${save.coins}) رح ينحذف.</p>`,
+    `<h2>${t('استبدال التقدّم؟')}</h2><p class="sub">${t('الرمز فيه: المستوى {level} · ⭐ {stars} · 🪙 {coins}', { level: s.level, stars: s.stars, coins: s.coins })}</p>` +
+      `<p class="sub small">${t('تقدّمك الحالي هنا (المستوى {level} · 🪙 {coins}) رح ينحذف.', { level: save.level, coins: save.coins })}</p>`,
     [
       {
-        label: 'استبدال',
+        label: t('استبدال'),
         cls: 'red',
         onClick: () => {
           applyProgress(data);
@@ -902,7 +939,7 @@ function confirmImport(data: SaveData, s: { level: number; stars: number; coins:
           show('home');
         },
       },
-      { label: 'إلغاء', cls: 'gray', onClick: closeModal },
+      { label: t('إلغاء'), cls: 'gray', onClick: closeModal },
     ],
   );
 }
@@ -960,7 +997,7 @@ function noLives(then?: () => void): void {
   const buttons: ModalButton[] = [];
   if (!full) {
     buttons.push({
-      label: missing ? `🪙 ${price} (غير كافية)` : `املأ الأرواح · 🪙 ${price}`,
+      label: missing ? t('🪙 {price} (غير كافية)', { price }) : t('املأ الأرواح · 🪙 {price}', { price }),
       cls: 'green',
       disabled: missing > 0,
       onClick: () => {
@@ -975,11 +1012,11 @@ function noLives(then?: () => void): void {
       },
     });
   }
-  buttons.push({ label: full ? 'تمام' : 'استنّى', cls: 'gray', onClick: closeModal });
+  buttons.push({ label: full ? t('تمام') : t('استنّى'), cls: 'gray', onClick: closeModal });
   const panel = openModal(
-    `<div class="big-emoji">${unlimited ? '💖' : n ? '❤️' : '💔'}</div><h2>${unlimited ? 'أرواح بلا حدود!' : n ? `الأرواح: ${n}/${ECONOMY.maxLives}` : 'خلصت الأرواح'}</h2>` +
+    `<div class="big-emoji">${unlimited ? '💖' : n ? '❤️' : '💔'}</div><h2>${unlimited ? t('أرواح بلا حدود!') : n ? t('الأرواح: {n}/{max}', { n, max: ECONOMY.maxLives }) : t('خلصت الأرواح')}</h2>` +
       '<p class="sub lives-next"></p>' +
-      (!full && missing ? `<p class="sub small need">معك 🪙 ${save.coins}، ينقصك 🪙 ${missing}</p>` : ''),
+      (!full && missing ? `<p class="sub small need">${t('معك 🪙 {coins}، ينقصك 🪙 {missing}', { coins: save.coins, missing })}</p>` : ''),
     buttons,
   );
   // The countdown ticks while the popup is open; when a life arrives the tapped level can start.
@@ -988,7 +1025,7 @@ function noLives(then?: () => void): void {
     if (!panel.isConnected || !line.isConnected || $('modal').classList.contains('hidden')) return void clearInterval(timer);
     const left = unlimitedLeft(save, now());
     const next = nextLifeIn(save, now());
-    line.textContent = left ? `باقي ${formatLong(left)}، والأرواح ما بتنقص` : next === null ? 'الأرواح ممتلئة' : `روح جديدة بعد ${formatCountdown(next)}`;
+    line.textContent = left ? t('باقي {time}، والأرواح ما بتنقص', { time: formatLong(left) }) : next === null ? t('الأرواح ممتلئة') : t('روح جديدة بعد {time}', { time: formatCountdown(next) });
     if (then && !n && lives(save, now()) > 0) {
       clearInterval(timer);
       renderTopbar();
@@ -1010,13 +1047,13 @@ function preLevel(id: number): void {
   const def = getLevel(id);
   const picked = new Set<BoosterKind>();
   const panel = openModal(
-    `<h2>المستوى ${def.id}</h2><p class="sub">اجمع الأهداف قبل نفاد الحركات</p><div class="goal-preview"></div>` +
-      `<p class="sub">${def.moves} حركة</p>` +
-      (streakUnlocked(save) ? `<p class="sub small streak-row">${streakMeter()} ${save.streak ? `هدية السلسلة: ${streakGifts(save).map((b) => BOOSTER_ICON[b]).join(' ')}` : 'اربح ورا بعض لتاخد معززات مجانية'}</p>` : '') +
-      `<p class="sub small">معززات قبل البدء</p><div class="pre-boosters"></div><p class="sub small pre-note"></p>`,
+    `<h2>${t('المستوى {n}', { n: def.id })}</h2><p class="sub">${t('اجمع الأهداف قبل نفاد الحركات')}</p><div class="goal-preview"></div>` +
+      `<p class="sub">${t('{n} حركة', { n: def.moves })}</p>` +
+      (streakUnlocked(save) ? `<p class="sub small streak-row">${streakMeter()} ${save.streak ? `${t('هدية السلسلة:')} ${streakGifts(save).map((b) => BOOSTER_ICON[b]).join(' ')}` : t('اربح ورا بعض لتاخد معززات مجانية')}</p>` : '') +
+      `<p class="sub small">${t('معززات قبل البدء')}</p><div class="pre-boosters"></div><p class="sub small pre-note"></p>`,
     [
-      { label: 'العب!', cls: 'green big', onClick: () => (closeModal(), startLevel(def, [...picked])) },
-      { label: 'رجوع', cls: 'gray', onClick: closeModal },
+      { label: t('العب!'), cls: 'green big', onClick: () => (closeModal(), startLevel(def, [...picked])) },
+      { label: t('رجوع'), cls: 'gray', onClick: closeModal },
     ],
   );
   const preview = panel.querySelector('.goal-preview')!;
@@ -1041,7 +1078,7 @@ function startLevel(def: LevelDef, boosters: BoosterKind[], seen: readonly strin
   save.activeLevel = def.id;
   store(save);
   show('play');
-  $('level-label').textContent = `المستوى ${def.id}`;
+  $('level-label').textContent = t('المستوى {n}', { n: def.id });
   // Scenery behind the board changes every level: garden, lake, palace hall, night.
   $('play').dataset.theme = String(def.id % 4);
   goalsInFlight = [];
@@ -1247,12 +1284,12 @@ let lifeLost = false;
 /** The streak meter: a flame and one pip per step. */
 function streakMeter(): string {
   const pips = Array.from({ length: META.streakMax }, (_, i) => `<i class="${i < save.streak ? 'on' : ''}"></i>`).join('');
-  return `<span class="streak" aria-label="سلسلة الفوز ${save.streak} من ${META.streakMax}"><span>🔥</span>${pips}</span>`;
+  return `<span class="streak" aria-label="${t('سلسلة الفوز {n} من {max}', { n: save.streak, max: META.streakMax })}"><span>🔥</span>${pips}</span>`;
 }
 
 /** A calm note shown before something that would end the streak (outside the board). */
 const streakWarning = () =>
-  save.streak > 0 && streakUnlocked(save) ? `<p class="sub small streak-warn">${streakMeter()} بتخسر سلسلة الفوز (${save.streak}/${META.streakMax})</p>` : '';
+  save.streak > 0 && streakUnlocked(save) ? `<p class="sub small streak-warn">${streakMeter()} ${t('بتخسر سلسلة الفوز ({n}/{max})', { n: save.streak, max: META.streakMax })}</p>` : '';
 
 const ui: GameUI = {
   hud(g) {
@@ -1328,13 +1365,13 @@ const ui: GameUI = {
     const starRow = [1, 2, 3].map((i) => `<i class="${i <= stars ? 'on' : ''}" style="--i: ${i - 1}">★</i>`).join('');
     const gained = Math.max(0, stars - best);
     const panel = openModal(
-      `<div class="mascot-big">${mascot('cheer')}</div><h2>أحسنت!</h2><div class="win-stars">${starRow}</div><p class="sub">النقاط: <b class="win-score">0</b></p>` +
+      `<div class="mascot-big">${mascot('cheer')}</div><h2>${t('أحسنت!')}</h2><div class="win-stars">${starRow}</div><p class="sub">${t('النقاط:')} <b class="win-score">0</b></p>` +
         `<div class="rewards">${gained ? `<span>⭐ ${gained}+</span>` : ''}<span class="coin-reward">🪙 ${coins}+</span></div>` +
         `<div class="coin-total">🪙 <b>${save.coins - coins}</b></div>` +
-        `<p class="sub small">النجوم حسب الحركات المتبقية عند إنهاء الأهداف</p>`,
+        `<p class="sub small">${t('النجوم حسب الحركات المتبقية عند إنهاء الأهداف')}</p>`,
       [
         {
-          label: 'متابعة',
+          label: t('متابعة'),
           cls: 'green big',
           onClick: () => {
             // Back to the map, where the win lands: stars, road, next level.
@@ -1424,14 +1461,14 @@ function offerMoves(g: Game): void {
   const afford = save.coins >= price;
   const n = ECONOMY.extraMoves;
   const panel = openModal(
-    `<div class="mascot-big small">${mascot('wow')}</div><div class="offer-chip"><b>+${n}</b><small>حركات</small></div><h2>كمّل المستوى!</h2>` +
+    `<div class="mascot-big small">${mascot('wow')}</div><div class="offer-chip"><b>+${n}</b><small>${t('حركات')}</small></div><h2>${t('كمّل المستوى!')}</h2>` +
       (afford
-        ? `<p class="sub small">معك 🪙 ${save.coins}</p>`
-        : `<p class="sub small need">معك 🪙 ${save.coins} — ينقصك 🪙 ${price - save.coins}</p>`) +
+        ? `<p class="sub small">${t('معك 🪙 {coins}', { coins: save.coins })}</p>`
+        : `<p class="sub small need">${t('معك 🪙 {coins} — ينقصك 🪙 {missing}', { coins: save.coins, missing: price - save.coins })}</p>`) +
       streakWarning(),
     [
       {
-        label: afford ? `+${n} حركات · 🪙 ${price}` : `🪙 ${price} (غير كافية)`,
+        label: afford ? t('+{n} حركات · 🪙 {price}', { n, price }) : t('🪙 {price} (غير كافية)', { price }),
         cls: 'green big',
         disabled: !afford,
         onClick: () => {
@@ -1442,7 +1479,7 @@ function offerMoves(g: Game): void {
           closeModal();
         },
       },
-      { label: 'استسلام', cls: 'gray', onClick: () => ((onModalClose = () => loseLevel(g)), closeModal()) },
+      { label: t('استسلام'), cls: 'gray', onClick: () => ((onModalClose = () => loseLevel(g)), closeModal()) },
     ],
   );
   panel.classList.add('offer');
@@ -1473,11 +1510,11 @@ function loseLevel(g: Game): void {
   sfx.lose();
   abandonLevel();
   const panel = openModal(
-    `<div class="big-emoji calm">⏳</div><h2>نفدت الحركات</h2><p class="sub">بقي عليك:</p><div class="goal-preview"></div>` +
-      `<p class="sub small">خسرت روحاً — حاول مرة ثانية!</p>`,
+    `<div class="big-emoji calm">⏳</div><h2>${t('نفدت الحركات')}</h2><p class="sub">${t('بقي عليك:')}</p><div class="goal-preview"></div>` +
+      `<p class="sub small">${t('خسرت روحاً — حاول مرة ثانية!')}</p>`,
     [
-      { label: 'حاول مجدداً', cls: 'green', onClick: () => ((onModalClose = () => (show('map'), preLevel(g.def.id))), closeModal()) },
-      { label: 'الخريطة', cls: 'gray', onClick: () => ((onModalClose = () => show('map')), closeModal()) },
+      { label: t('حاول مجدداً'), cls: 'green', onClick: () => ((onModalClose = () => (show('map'), preLevel(g.def.id))), closeModal()) },
+      { label: t('الخريطة'), cls: 'gray', onClick: () => ((onModalClose = () => show('map')), closeModal()) },
     ],
   );
   panel.classList.add('lose');
@@ -1493,7 +1530,7 @@ function boosterButton(kind: BoosterKind): HTMLButtonElement {
   const btn = document.createElement('button');
   btn.className = 'booster';
   btn.dataset.kind = kind;
-  btn.title = BOOSTER_INFO[kind].name;
+  btn.title = t(BOOSTER_INFO[kind].name);
   btn.innerHTML = `<span>${BOOSTER_INFO[kind].icon}</span><span class="b-count"></span>`;
   paintBooster(btn);
   return btn;
@@ -1509,7 +1546,7 @@ function paintBooster(btn: HTMLButtonElement): void {
 
 /** A locked booster: says when it opens (in the popup's note line, or the caption above the board). */
 function flashLocked(btn: HTMLElement, kind: BoosterKind, note?: Element | null): void {
-  const text = `🔒 يُفتح في المستوى ${ECONOMY.boosters[kind].unlockLevel}`;
+  const text = t('🔒 يُفتح في المستوى {n}', { n: ECONOMY.boosters[kind].unlockLevel });
   if (note) note.textContent = text;
   else tutor.say(text, null, FEEL.ui.noteTime);
   btn.classList.remove('shake');
@@ -1521,10 +1558,10 @@ function buyBooster(kind: BoosterKind, after: () => void): void {
   const info = BOOSTER_INFO[kind];
   const cfg = ECONOMY.boosters[kind];
   openModal(
-    `<div class="big-emoji">${info.icon}</div><h2>${info.name}</h2><p class="sub">${info.hint}</p><p class="sub">احصل على ${cfg.pack} مقابل 🪙 ${cfg.price}</p>`,
+    `<div class="big-emoji">${info.icon}</div><h2>${t(info.name)}</h2><p class="sub">${t(info.hint)}</p><p class="sub">${t('احصل على {n} مقابل 🪙 {price}', { n: cfg.pack, price: cfg.price })}</p>`,
     [
       {
-        label: 'شراء',
+        label: t('شراء'),
         cls: 'green',
         disabled: save.coins < cfg.price,
         onClick: () => {
@@ -1535,7 +1572,7 @@ function buyBooster(kind: BoosterKind, after: () => void): void {
           after();
         },
       },
-      { label: 'إلغاء', cls: 'gray', onClick: () => (closeModal(), after()) },
+      { label: t('إلغاء'), cls: 'gray', onClick: () => (closeModal(), after()) },
     ],
   );
 }
@@ -1573,7 +1610,7 @@ function onBooster(kind: BoosterKind, btn: HTMLButtonElement): void {
   if (g.mode) settings.vibrate(FEEL.haptics.aim);
   // The caption says what to tap; its button (or the booster again) cancels.
   if (g.mode) {
-    tutor.say(AIM_CAPTION[kind], 'إلغاء', 0, () => {
+    tutor.say(t(AIM_CAPTION[kind]), t('إلغاء'), 0, () => {
       if (game !== g || !g.mode) return;
       g.setMode(null);
       sfx.aim(false);
@@ -1593,13 +1630,13 @@ function openTasks(): void {
     const action = done.has(t.id)
       ? '<b>✓</b>'
       : `<button class="btn small ${stars >= t.cost ? 'gold' : 'gray'}" data-task="${t.id}" ${stars < t.cost ? 'disabled' : ''}>⭐ ${t.cost}</button>`;
-    return `<li class="${done.has(t.id) ? 'done' : ''}"><span>${t.icon} ${t.name}</span>${action}</li>`;
+    return `<li class="${done.has(t.id) ? 'done' : ''}"><span>${t.icon} ${tr(t.name)}</span>${action}</li>`;
   }).join('');
   const doneHere = area.tasks.filter((t) => done.has(t.id)).length;
   const panel = openModal(
-    `<h2>مهام ${area.name}</h2><div class="area-progress big"><i style="width: ${(100 * doneHere) / area.tasks.length}%"></i></div>` +
-      `<p class="sub">لديك ⭐ ${stars} — حتى 3 نجوم لكل مستوى</p><ul class="tasks">${rows}</ul>`,
-    [{ label: 'إغلاق', cls: 'purple', onClick: closeModal }],
+    `<h2>${tr('مهام {area}', { area: tr(area.name) })}</h2><div class="area-progress big"><i style="width: ${(100 * doneHere) / area.tasks.length}%"></i></div>` +
+      `<p class="sub">${tr('لديك ⭐ {n} — حتى 3 نجوم لكل مستوى', { n: stars })}</p><ul class="tasks">${rows}</ul>`,
+    [{ label: t('إغلاق'), cls: 'purple', onClick: closeModal }],
     { outside: true },
   );
   panel.querySelectorAll<HTMLButtonElement>('[data-task]').forEach((btn) => {
@@ -1666,12 +1703,12 @@ function areaCelebration(area: (typeof AREAS)[number]): void {
   sfx.win();
   settings.vibrate(FEEL.haptics.unlock);
   const panel = openModal(
-    `<div class="fanfare" aria-hidden="true">${TRUMPET}${TRUMPET}</div><div class="ribbon"><span>${next ? `اكتملت ${area.name}!` : 'اكتملت المملكة كلها!'}</span></div><div class="mascot-big">${mascot('cheer')}</div>` +
+    `<div class="fanfare" aria-hidden="true">${TRUMPET}${TRUMPET}</div><div class="ribbon"><span>${next ? t('اكتملت {area}!', { area: t(area.name) }) : t('اكتملت المملكة كلها!')}</span></div><div class="mascot-big">${mascot('cheer')}</div>` +
       `<div class="rewards area-reward">${rewardLabels(META.areaReward).map((l) => `<span>${l}</span>`).join('')}</div>` +
-      (next ? `<p class="sub">انفتحت منطقة جديدة: ${next.icon} ${next.name}</p>` : '<p class="sub">تابع اللعب لجمع المزيد من النجوم</p>'),
+      (next ? `<p class="sub">${t('انفتحت منطقة جديدة:')} ${next.icon} ${t(next.name)}</p>` : `<p class="sub">${t('تابع اللعب لجمع المزيد من النجوم')}</p>`),
     [
       {
-        label: next ? 'يلا نرمّمها!' : 'رائع',
+        label: next ? t('يلا نرمّمها!') : t('رائع'),
         cls: 'green',
         onClick: () => {
           onModalClose = () => {
@@ -1768,12 +1805,12 @@ $('nav-home').onclick = () => (sfx.click(), show('home'));
 $('nav-daily').onclick = () => {
   sfx.click();
   if (dailyUnlocked(save)) openDaily();
-  else toast(`🎁 الهدايا اليومية بتنفتح بالمستوى ${META.dailyUnlockLevel}`, 2.5);
+  else toast(t('🎁 الهدايا اليومية بتنفتح بالمستوى {n}', { n: META.dailyUnlockLevel }), 2.5);
 };
 $('nav-streak').onclick = () => {
   sfx.click();
   if (streakUnlocked(save)) openStreakInfo();
-  else toast(`🔥 سلسلة الفوز بتنفتح بالمستوى ${META.streakUnlockLevel}`, 2.5);
+  else toast(t('🔥 سلسلة الفوز بتنفتح بالمستوى {n}', { n: META.streakUnlockLevel }), 2.5);
 };
 $('map-back').onclick = () => (sfx.click(), show('home'));
 $('tasks-btn').onclick = () => (sfx.click(), openTasks());
@@ -1789,11 +1826,11 @@ $('mute').onclick = () => {
 };
 $('pause').onclick = () => {
   sfx.click();
-  openModal('<h2>متوقف مؤقتاً</h2>' + (game && !game.ended ? streakWarning() : ''), [
-    { label: 'متابعة', cls: 'green', onClick: closeModal },
-    { label: 'الإعدادات', cls: 'purple', onClick: openSettings },
+  openModal(`<h2>${t('متوقف مؤقتاً')}</h2>` + (game && !game.ended ? streakWarning() : ''), [
+    { label: t('متابعة'), cls: 'green', onClick: closeModal },
+    { label: t('الإعدادات'), cls: 'purple', onClick: openSettings },
     {
-      label: 'الخروج (تخسر روحاً)',
+      label: t('الخروج (تخسر روحاً)'),
       cls: 'red',
       onClick: () => {
         if (game && !game.ended) abandonLevel();
@@ -1827,9 +1864,9 @@ platform.onBack(() => {
     show('home');
     return true;
   }
-  openModal('<h2>تطلع من اللعبة؟</h2><p class="sub small">تقدّمك محفوظ.</p>', [
-    { label: 'طلوع', cls: 'red', onClick: () => (closeModal(), platform.exit()) },
-    { label: 'لا، بضل', cls: 'gray', onClick: closeModal },
+  openModal(`<h2>${t('تطلع من اللعبة؟')}</h2><p class="sub small">${t('تقدّمك محفوظ.')}</p>`, [
+    { label: t('طلوع'), cls: 'red', onClick: () => (closeModal(), platform.exit()) },
+    { label: t('لا، بضل'), cls: 'gray', onClick: closeModal },
   ]);
   return true;
 });
@@ -1912,8 +1949,8 @@ const abandoned = save.activeLevel;
 if (abandoned !== null) abandonLevel();
 show('home');
 if (abandoned !== null) {
-  openModal(`<div class="big-emoji">💔</div><h2>خسرت روحاً</h2><p class="sub">خرجت من المستوى ${abandoned} قبل إنهائه.</p>`, [
-    { label: 'حسناً', cls: 'green', onClick: closeModal },
+  openModal(`<div class="big-emoji">💔</div><h2>${t('خسرت روحاً')}</h2><p class="sub">${t('خرجت من المستوى {n} قبل إنهائه.', { n: abandoned })}</p>`, [
+    { label: t('حسناً'), cls: 'green', onClick: closeModal },
   ]);
 }
 requestAnimationFrame(loop);
@@ -1955,10 +1992,10 @@ if (import.meta.env.DEV || /[?&](debug|perf)\b/.test(location.search)) {
     perfWin() {
       // The real win popup and its timeline, with nothing written to the save.
       const panel = openModal(
-        '<h2>أحسنت!</h2><div class="win-stars">' +
+        `<h2>${t('أحسنت!')}</h2><div class="win-stars">` +
           [1, 2, 3].map((i) => `<i class="on" style="--i: ${i - 1}">★</i>`).join('') +
-          '</div><p class="sub">النقاط: <b class="win-score">0</b></p><div class="rewards"><span class="coin-reward">🪙 80+</span></div><div class="coin-total">🪙 <b>0</b></div>',
-        [{ label: 'متابعة', cls: 'green big', onClick: closeModal }],
+          `</div><p class="sub">${t('النقاط:')} <b class="win-score">0</b></p><div class="rewards"><span class="coin-reward">🪙 80+</span></div><div class="coin-total">🪙 <b>0</b></div>`,
+        [{ label: t('متابعة'), cls: 'green big', onClick: closeModal }],
       );
       panel.classList.add('win');
       winSequence(panel, 3, 12345, 0);
@@ -2041,7 +2078,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && !platform.native) {
     .then((reg) => {
       // A newer version downloaded while this one runs: it applies on the next launch.
       const notice = () => {
-        if (reg.waiting && navigator.serviceWorker.controller) toast('📦 تحديث جاهز، بيتطبّق لما تفتح اللعبة من جديد');
+        if (reg.waiting && navigator.serviceWorker.controller) toast(t('📦 تحديث جاهز، بيتطبّق لما تفتح اللعبة من جديد'));
       };
       notice();
       reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', notice));

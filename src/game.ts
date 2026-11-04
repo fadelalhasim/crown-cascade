@@ -7,6 +7,7 @@ import { FEEL } from './feel/feelConfig';
 import { chooseHint } from './hint';
 import { settings } from './feel/settings';
 import { resolveBonus, resolveBooster, resolveCascade, resolveShuffle, resolveSwap, type MoveEvent } from './turn';
+import { t } from './i18n';
 
 export interface GameUI {
   hud(g: Game): void;
@@ -353,7 +354,7 @@ export class Game {
     this.score += left * BONUS_PER_MOVE + bonus.gain;
     if (!this.disposed && !this.sandbox) this.ui.commitWin?.(this, starsFor(left, this.def.moves));
     // "Level complete!" with a burst, then the bonus.
-    this.view.bigText('اكتمل المستوى!', '#ffe27a', '#b5650d', 1.3, FEEL.bonus.bannerTime);
+    this.view.bigText(t('اكتمل المستوى!'), '#ffe27a', '#b5650d', 1.3, FEEL.bonus.bannerTime);
     this.view.celebrate();
     this.sfx.goalDone();
     await this.view.wait(FEEL.bonus.bannerTime);

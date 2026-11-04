@@ -2757,3 +2757,11 @@ html.reduce-motion .day.today b {
 .room3d .layer-front {
   transform: translate(var(--px), var(--py));
 }
+
+/* Arrows drawn for right-to-left turn around when the interface reads left-to-right. */
+.flip {
+  display: inline-block;
+}
+html[dir='ltr'] .flip {
+  transform: scaleX(-1);
+}

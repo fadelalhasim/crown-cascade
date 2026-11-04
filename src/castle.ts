@@ -1,3 +1,4 @@
+import { t } from './i18n';
 /** The castle the player restores with stars earned from levels. */
 import { LIBRARY_BACKDROP, LIBRARY_PARTS, LIBRARY_TASKS, TREASURY_BACKDROP, TREASURY_PARTS, TREASURY_TASKS } from './rooms';
 
@@ -429,7 +430,7 @@ export function areaSvg(area: Area, done: Set<string>, fresh?: string): string {
     })
     .join('');
   return (
-    `<svg class="room3d" viewBox="0 0 400 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${area.name}">` +
+    `<svg class="room3d" viewBox="0 0 400 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${t(area.name)}">` +
     `<g class="layer-back">${area.backdrop}</g><g class="layer-front">${parts}</g></svg>`
   );
 }
