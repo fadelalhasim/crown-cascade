@@ -7,8 +7,9 @@ android {
         applicationId "com.hfadi.crowncascade"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 4
-        versionName "0.4.0"
+        // GitHub builds pass -PversionCode=<run number> so each new APK installs over the last one.
+        versionCode((project.findProperty('versionCode') ?: '4') as int)
+        versionName "0.4.${(project.findProperty('versionCode') ?: '0')}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,7 +17,19 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // One shared test key (android/ci-signing): APKs from GitHub and from the computer update each other.
+    signingConfigs {
+        test {
+            storeFile rootProject.file('ci-signing/crown-cascade-test.jks')
+            storePassword 'crowncascade-test'
+            keyAlias 'crowncascade'
+            keyPassword 'crowncascade-test'
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.test
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

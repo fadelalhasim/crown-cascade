@@ -1,0 +1,73 @@
+# Every push builds the game, runs the tests, builds the Android APK and puts it on the
+# "apk-latest" release, so the newest version can be downloaded straight to the phone:
+# https://github.com/fadelalaa1/crown-cascade/releases/tag/apk-latest
+name: Android APK
+
+on:
+  push:
+    branches: [phase-e-meta-loop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Type check and tests
+        run: |
+          npx tsc --noEmit
+          npx vitest run
+
+      - name: Build the web game and copy it into the Android project
+        run: |
+          npm run build
+          npx cap sync android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Android SDK packages
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0" > /dev/null
+
+      - name: Build the APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon -PversionCode=$((100 + GITHUB_RUN_NUMBER))
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/crown-cascade.apk"
+
+      - name: Publish to the apk-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="Built $(date -u '+%Y-%m-%d %H:%M UTC') from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}: $(git log -1 --pretty=%s)"
+          if gh release view apk-latest > /dev/null 2>&1; then
+            gh release edit apk-latest --title "Crown Cascade (latest test build)" --notes "$NOTES"
+          else
+            gh release create apk-latest --target "$GITHUB_SHA" --prerelease --title "Crown Cascade (latest test build)" --notes "$NOTES"
+          fi
+          gh release upload apk-latest crown-cascade.apk --clobber
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crown-cascade-apk
+          path: crown-cascade.apk
+          retention-days: 14
