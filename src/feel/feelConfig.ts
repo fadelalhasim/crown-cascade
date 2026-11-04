@@ -12,11 +12,11 @@ export const FEEL = {
     /** Particle counts (on top of the quality tier). */
     particles: 1,
     /** Camera shake trauma. */
-    shake: 1,
+    shake: 0.55,
     /** Combo hit-stop length. */
-    hitStop: 1,
+    hitStop: 0.5,
     /** Punch zoom amount. */
-    punch: 1,
+    punch: 0.6,
   },
 
   time: {
@@ -68,9 +68,9 @@ export const FEEL = {
    */
   spring: {
     /** Tiles settling after a swap or landing: 1-2 soft wobbles. */
-    settle: { stiffness: 480, damping: 15 },
+    settle: { stiffness: 520, damping: 30 },
     /** Neighbors' sympathetic jiggle when a tile lands next to them. */
-    jiggle: { stiffness: 700, damping: 16 },
+    jiggle: { stiffness: 620, damping: 26 },
     /** The dragged tile following the finger. */
     drag: { stiffness: 1100, damping: 48 },
     /** Board ripples from blasts (push out, swing back). */
@@ -96,48 +96,48 @@ export const FEEL = {
 
   swap: {
     /** Both tiles compress toward each other before moving (anticipation). */
-    anticipation: 0.065,
+    anticipation: 0.02,
     /** How much they compress during anticipation (fraction). */
-    anticipationSquash: 0.12,
+    anticipationSquash: 0.05,
     /** Valid swap duration (ease-in-out-cubic). */
-    time: 0.26,
+    time: 0.21,
     /** Stretch along the path at full speed (scaleX × scaleY stays 1). */
-    stretch: 0.1,
+    stretch: 0.05,
     /** Arc height while the tiles pass each other (cells). */
-    arc: 0.22,
+    arc: 0.1,
     /** Scale of the leading / trailing tile at the middle of the swap. */
-    leadScale: 1.14,
-    trailScale: 0.9,
+    leadScale: 1.07,
+    trailScale: 0.96,
     /** Small settle overshoot at the end (back easing strength). */
-    settleOvershoot: 3,
-    settleTime: 0.16,
+    settleOvershoot: 1.5,
+    settleTime: 0.12,
   },
 
   invalid: {
     /** Tiles travel this fraction of the way, then return (ease-out-back). */
     reach: 0.5,
-    outTime: 0.12,
-    backTime: 0.24,
+    outTime: 0.11,
+    backTime: 0.2,
     /** Horizontal nope-shake: amplitude in px and duration. */
-    shakePx: 4,
+    shakePx: 2.5,
     shakeTime: 0.15,
   },
 
   fall: {
     /** Gravity in cells/s² and terminal speed in cells/s. */
-    gravity: 40,
-    maxSpeed: 13,
+    gravity: 58,
+    maxSpeed: 17,
     /** Stagger per column and per row (seconds), so falls look natural. */
-    columnStagger: 0.03,
-    rowStagger: 0.032,
+    columnStagger: 0.018,
+    rowStagger: 0.02,
     /** Extra stagger cap so long refills don't wait forever. */
-    maxStagger: 0.34,
+    maxStagger: 0.24,
   },
 
   land: {
     /** Squash on landing (width grows by this, height shrinks to keep volume). */
-    squash: 0.22,
-    time: 0.2,
+    squash: 0.08,
+    time: 0.16,
     /** Minimum fall distance (cells) that squashes and ticks. */
     minFall: 0.6,
     /** Landing ticks per frame at most. */
@@ -146,8 +146,8 @@ export const FEEL = {
 
   refill: {
     /** New tiles fade/scale in from this size as they enter. */
-    startScale: 0.6,
-    fadeTime: 0.18,
+    startScale: 0.85,
+    fadeTime: 0.14,
   },
 
   /**
@@ -278,24 +278,24 @@ export const FEEL = {
 
   match: {
     /** Pre-pop swell and its time. */
-    swell: 1.28,
-    swellTime: 0.1,
+    swell: 1.14,
+    swellTime: 0.08,
     /** Pop (shrink + fade) time. */
-    popTime: 0.26,
+    popTime: 0.2,
     shards: 7,
     sparkles: 4,
-    flashTime: 0.14,
+    flashTime: 0.1,
     ringTime: 0.28,
     ringRadius: 0.75,
   },
 
   merge: {
     /** Matched tiles pulled toward the new special's cell. */
-    pullTime: 0.22,
+    pullTime: 0.18,
     flashTime: 0.18,
     /** New special pops in with this overshoot. */
-    appearTime: 0.46,
-    appearOvershoot: 3.2,
+    appearTime: 0.36,
+    appearOvershoot: 2,
     burst: 16,
   },
 
@@ -322,14 +322,14 @@ export const FEEL = {
    */
   toss: {
     /** Lifetime of a knocked piece (s). */
-    time: 1.05,
+    time: 0.8,
     /** Outward speed from the blast (cells/s) and the upward kick (cells/s). */
     speed: 2.6,
     lift: 5.6,
-    gravity: 17,
+    gravity: 22,
     /** Spin (rad/s), random sign; and how long the white hit-flash lasts (s). */
-    spin: 7,
-    flash: 0.12,
+    spin: 5,
+    flash: 0.08,
     /** Size at launch (a pop toward the camera) and at the end. */
     scaleUp: 1.22,
     scaleEnd: 0.55,
@@ -337,11 +337,11 @@ export const FEEL = {
 
   rocket: {
     /** Anticipation before a player-fired special (rockets: short and sharp). */
-    windUp: 0.15,
+    windUp: 0.1,
     /** Motion-blur copies behind each head, and their spacing (seconds back). */
     blurCopies: 2,
     blurGap: 0.012,
-    windUpScale: 1.35,
+    windUpScale: 1.2,
     /** Heads move at the logic's LINE_STEP (board.ts), so no speed here. */
     trailSparks: 2,
     /** Trail emissions per second (halved on low); time-based, so 120 Hz looks the same as 60 Hz. */
@@ -351,10 +351,10 @@ export const FEEL = {
 
   bomb: {
     /** Heavy: a longer swell before it goes off. */
-    windUp: 0.24,
+    windUp: 0.16,
     /** Lingering scorch glow after the blast. */
     afterglow: 0.45,
-    ringTime: 0.65,
+    ringTime: 0.5,
     ringRadius: 2.7,
     debris: 18,
     /** Nearby untouched tiles pushed outward (cells) and spring back. */

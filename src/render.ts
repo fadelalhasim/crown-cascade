@@ -827,7 +827,8 @@ export class Renderer {
       [ax, ay, bx, by] = [a.x, a.y, b.x, b.y];
     }
     const t = S.time * vary(0.06, a.id, b.id, 4);
-    await this.motion(t, ease.cubicInOut, (p) => {
+    // Sine in-out: a gentle start and a soft arrival, so the swap glides instead of lurching.
+    await this.motion(t, ease.sineInOut, (p) => {
       a.x = ax + (aTo[1] - ax) * p;
       a.y = ay + (aTo[0] - ay) * p;
       b.x = bx + (bTo[1] - bx) * p;

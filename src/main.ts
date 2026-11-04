@@ -3,6 +3,7 @@ import { goalTotal, type GoalSpec, type LevelDef, type PreBooster } from './boar
 import { Sfx } from './audio';
 import { AREAS, areaDone, areaSvg, currentArea } from './castle';
 import { attachTilt } from './tilt';
+import { CLAN_COLORS, CLAN_EMBLEMS, CLAN_MAX, NAME_MAX, foundClan, getClan, getProfile, leaveClan, setName } from './social';
 import { LANGS, applyDocument, getLang, initLang, setLang, t, type Lang } from './i18n';
 /** t() under a second name, for code where `t` is a task. */
 const tr = t;
@@ -23,7 +24,6 @@ import { PerfMonitor, perf } from './perf';
 import { pacer, type FpsChoice } from './feel/pacing';
 import { Rng } from './rng';
 import { TutorUI } from './tutorUI';
-import { roadPath, type Pt } from './mapRoad';
 import { mascot, type Mood } from './mascot';
 import { IMPORT_ERRORS, exportProgress, importProgress } from './progressCode';
 import { platform } from './platform';
@@ -92,10 +92,10 @@ const unlocked = (b: BoosterKind) => save.level >= ECONOMY.boosters[b].unlockLev
 
 // ------------------------------------------------------------------ screens
 
-type Screen = 'home' | 'map' | 'play';
+type Screen = 'home' | 'friends' | 'clans' | 'play';
 
 function show(screen: Screen): void {
-  for (const s of ['home', 'map', 'play'] as const) {
+  for (const s of ['home', 'friends', 'clans', 'play'] as const) {
     const el = $(s);
     const was = !el.classList.contains('hidden');
     el.classList.toggle('hidden', s !== screen);
@@ -106,11 +106,12 @@ function show(screen: Screen): void {
       el.classList.add('enter');
     }
   }
-  sfx.music(screen === 'play' ? 'play' : screen === 'map' ? 'map' : 'home');
+  sfx.music(screen === 'play' ? 'play' : screen === 'home' ? 'home' : 'map');
   $('topbar').classList.toggle('hidden', screen === 'play');
   $('nav').classList.toggle('hidden', screen === 'play');
   $('nav-home').classList.toggle('current', screen === 'home');
-  $('map-btn').classList.toggle('current', screen === 'map');
+  $('friends-btn').classList.toggle('current', screen === 'friends');
+  $('clans-btn').classList.toggle('current', screen === 'clans');
   if (screen !== 'play') {
     if (game) game.disposed = true;
     game = null;
@@ -118,7 +119,8 @@ function show(screen: Screen): void {
     clearAlmost();
   }
   if (screen === 'home') renderHome();
-  if (screen === 'map') renderMap();
+  if (screen === 'friends') renderFriends();
+  if (screen === 'clans') renderClans();
   if (screen !== 'play') {
     renderHub();
     touchPlayDay(save, now());
@@ -147,8 +149,7 @@ function autoDaily(): void {
 /** The hub on home and the map: the daily reward (badge when waiting). Castle and streak join later steps. */
 function renderHub(): void {
   $('nav-daily').classList.toggle('has-badge', dailyReady(save, now()));
-  $('nav-streak').classList.toggle('has-badge', false);
-  for (const id of ['home-hub', 'map-hub']) {
+  for (const id of ['home-hub']) {
     const hub = $(id);
     hub.innerHTML = '';
     if (dailyUnlocked(save)) {
@@ -179,6 +180,153 @@ function renderHub(): void {
       hub.append(s);
     }
   }
+}
+
+// ------------------------------------------------------------------ friends & clans
+
+/** Text from the player (names) goes into HTML escaped. */
+const esc = (x: string) => x.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+const me = () => getProfile(t('لاعب'));
+
+/** Copies text inside the tap (clipboard), falling back to the share sheet; says what happened. */
+function shareText(text: string): void {
+  const done = () => toast(t('تم النسخ ✓'), 2);
+  navigator.clipboard?.writeText(text).then(done, () => {
+    if (navigator.share) navigator.share({ text }).catch(() => {});
+    else toast(text, 6);
+  });
+}
+
+function editName(after: () => void): void {
+  const panel = openModal(
+    `<h2>${t('اسمك')}</h2><input id="name-input" class="text-input" maxlength="${NAME_MAX}" value="${esc(me().name)}" autocomplete="off">`,
+    [
+      {
+        label: t('حفظ'),
+        cls: 'green',
+        onClick: () => {
+          setName((panel.querySelector('#name-input') as HTMLInputElement).value);
+          closeModal();
+          after();
+        },
+      },
+      { label: t('إلغاء'), cls: 'gray', onClick: closeModal },
+    ],
+  );
+  (panel.querySelector('#name-input') as HTMLInputElement).focus();
+}
+
+function playerCard(): string {
+  const p = me();
+  return (
+    `<div class="social-card me-card"><div class="me-face">${mascot('happy')}</div>` +
+    `<div class="me-info"><b class="me-name"><bdi>${esc(p.name)}</bdi></b><button class="link-btn" data-act="name">✏️ ${t('غيّر الاسم')}</button>` +
+    `<span class="me-stats">${t('المستوى {n}', { n: save.level })} · ⭐ ${Object.values(save.levelStars).reduce((a, b) => a + b, 0)}</span></div>` +
+    `<button class="code-chip" data-act="copy-code" aria-label="${t('رمزك')}"><small>${t('رمزك')}</small><b dir="ltr">${p.code}</b></button></div>`
+  );
+}
+
+function renderFriends(): void {
+  const body = $('friends-body');
+  body.innerHTML =
+    `<h2 class="social-title">${t('الأصدقاء')}</h2>` +
+    playerCard() +
+    `<button class="btn green wide" data-act="invite">📨 ${t('ادعُ صديق')}</button>` +
+    `<div class="social-card empty"><div class="empty-art">👥</div><b>${t('لسا ما عندك أصدقاء')}</b>` +
+    `<p>${t('ادعُ أصحابك بالرمز تبعك. قريباً رح تقدر تضيفهم، تشوف تقدّمهم، وتبعتلهم أرواح.')}</p></div>` +
+    `<div class="social-card add-row"><input class="text-input" dir="ltr" maxlength="6" placeholder="${t('رمز صديقك')}" aria-label="${t('رمز صديقك')}" disabled>` +
+    `<button class="btn small gray" disabled>${t('قريباً')}</button></div>`;
+  wireSocial(body, renderFriends);
+}
+
+function renderClans(): void {
+  const body = $('clans-body');
+  const clan = getClan();
+  if (!clan) {
+    body.innerHTML =
+      `<h2 class="social-title">${t('الفرق')}</h2>` +
+      `<div class="social-card empty"><div class="empty-art">🛡️</div><b>${t('العب مع فريق')}</b>` +
+      `<p>${t('ساعدوا بعض بالأرواح وتنافسوا سوا على البطولات.')}</p></div>` +
+      `<button class="btn green wide" data-act="found">➕ ${t('أنشئ فريق')}</button>` +
+      `<button class="btn purple wide" data-act="search">🔍 ${t('ابحث عن فريق')}</button>`;
+  } else {
+    const p = me();
+    body.innerHTML =
+      `<div class="social-card clan-card" style="--clan: ${clan.color}"><div class="clan-badge">${clan.emblem}</div>` +
+      `<div class="clan-info"><b><bdi>${esc(clan.name)}</bdi></b><span>${t('الأعضاء {n}/{max}', { n: 1, max: CLAN_MAX })}</span></div></div>` +
+      `<h3 class="social-sub">${t('الأعضاء')}</h3>` +
+      `<div class="social-card member"><div class="me-face small">${mascot('happy')}</div><b><bdi>${esc(p.name)}</bdi></b>` +
+      `<span class="role">👑 ${t('القائد')}</span><span class="me-stats">${t('المستوى {n}', { n: save.level })}</span></div>` +
+      `<button class="btn green wide" data-act="invite">📨 ${t('ادعُ لاعبين للفريق')}</button>` +
+      `<div class="social-card empty small"><b>💬 ${t('دردشة الفريق')}</b><p>${t('قريباً: دردشة، طلب أرواح، وبطولات الفرق.')}</p></div>` +
+      `<button class="btn gray wide" data-act="leave">${t('غادر الفريق')}</button>`;
+  }
+  wireSocial(body, renderClans);
+}
+
+function foundClanDialog(): void {
+  let emblem = CLAN_EMBLEMS[0];
+  let color = CLAN_COLORS[0];
+  const panel = openModal(
+    `<h2>${t('أنشئ فريق')}</h2><input id="clan-name" class="text-input" maxlength="${NAME_MAX}" placeholder="${t('اسم الفريق')}" autocomplete="off">` +
+      `<p class="sub small">${t('الشعار')}</p><div class="pick-row" data-pick="emblem">${CLAN_EMBLEMS.map((e, i) => `<button class="pick${i ? '' : ' on'}" data-v="${e}">${e}</button>`).join('')}</div>` +
+      `<p class="sub small">${t('اللون')}</p><div class="pick-row" data-pick="color">${CLAN_COLORS.map((c, i) => `<button class="pick swatch${i ? '' : ' on'}" data-v="${c}" style="--sw: ${c}" aria-label="${c}"></button>`).join('')}</div>`,
+    [
+      {
+        label: t('إنشاء'),
+        cls: 'green',
+        onClick: () => {
+          const input = panel.querySelector('#clan-name') as HTMLInputElement;
+          if (!foundClan(input.value, emblem, color, now())) {
+            input.focus();
+            input.classList.remove('shake');
+            void input.offsetWidth;
+            input.classList.add('shake');
+            return;
+          }
+          sfx.unlock();
+          closeModal();
+          renderClans();
+        },
+      },
+      { label: t('إلغاء'), cls: 'gray', onClick: closeModal },
+    ],
+  );
+  panel.querySelectorAll<HTMLElement>('[data-pick]').forEach((row) => {
+    row.querySelectorAll<HTMLButtonElement>('.pick').forEach((b) => {
+      b.onclick = () => {
+        sfx.click();
+        row.querySelectorAll('.pick').forEach((x) => x.classList.toggle('on', x === b));
+        if (row.dataset.pick === 'emblem') emblem = b.dataset.v!;
+        else color = b.dataset.v!;
+      };
+    });
+  });
+}
+
+function wireSocial(body: HTMLElement, again: () => void): void {
+  body.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) => {
+    b.onclick = () => {
+      sfx.click();
+      switch (b.dataset.act) {
+        case 'name':
+          return editName(again);
+        case 'copy-code':
+          return shareText(me().code);
+        case 'invite':
+          return shareText(t('العب معي Crown Cascade! رمزي: {code}', { code: me().code }));
+        case 'found':
+          return foundClanDialog();
+        case 'search':
+          return toast(t('البحث عن الفرق بحتاج اتصال أونلاين، وجاي قريباً'), 3);
+        case 'leave':
+          return openModal(`<h2>${t('تغادر الفريق؟')}</h2>`, [
+            { label: t('غادر الفريق'), cls: 'red', onClick: () => (leaveClan(), closeModal(), again()) },
+            { label: t('إلغاء'), cls: 'gray', onClick: closeModal },
+          ]);
+      }
+    };
+  });
 }
 
 function openStreakInfo(): void {
@@ -299,7 +447,7 @@ function flyReward(from: HTMLElement, r: Reward): void {
     overlay.fly(renderer.sprites.piece(0, 'none'), start, () => c($('lives')), 30, 22, delay, land);
     delay += 0.2;
   }
-  const target = $(!$('home').classList.contains('hidden') ? 'play-btn' : 'map-hub');
+  const target = $('play-btn');
   for (const k of Object.keys(r.boosters ?? {}) as BoosterKind[]) {
     const img = k === 'hammer' || k === 'arrow' || k === 'cannon' ? renderer.sprites.tool(k) : renderer.sprites.piece(0, k === 'rocket' ? 'rocketH' : k === 'bomb' ? 'bomb' : k === 'light' ? 'light' : 'none');
     overlay.fly(img, start, () => c(target), 34, 22, delay, () => {
@@ -436,173 +584,6 @@ function browseArea(step: number): void {
   sfx.click();
   viewArea = next;
   renderHome();
-}
-
-/** A win waiting to be celebrated on the map: stars land, the road draws on, the next level unlocks. */
-let mapCelebration: { id: number; before: number; after: number; unlocked: boolean } | null = null;
-
-const nodeHtml = (id: number, open: boolean, stars: number) =>
-  `<span class="num">${open ? id : '🔒'}</span><span class="node-stars">${[1, 2, 3].map((i) => `<i class="${i <= stars ? 'on' : ''}">★</i>`).join('')}</span>`;
-
-/**
- * The level map: nodes climbing a procedural road (level 1 at the bottom).
- * The road is static SVG built once per render; only the short stretch to
- * the next level flows gently, and the current node breathes.
- */
-function renderMap(): void {
-  renderTopbar();
-  const path = $('map-path');
-  path.innerHTML = '';
-  const party = mapCelebration;
-  mapCelebration = null;
-  // While celebrating, the map first shows how it was before the win.
-  const level = party?.unlocked ? party.id : save.level;
-  const last = Math.max(20, save.level + 5);
-  const nodes: HTMLButtonElement[] = [];
-  for (let id = last; id >= 1; id--) {
-    const node = document.createElement('button');
-    const open = id <= level;
-    node.className = `map-node ${open ? 'open' : 'locked'} ${id === level ? 'current' : ''}`;
-    node.style.setProperty('--x', `${Math.sin(id * 0.9) * 32}%`);
-    node.innerHTML = nodeHtml(id, open, party && id === party.id ? party.before : (save.levelStars[id] ?? 0));
-    node.onclick = () => {
-      sfx.click();
-      if (id <= save.level) preLevel(id);
-    };
-    path.append(node);
-    nodes[id] = node;
-  }
-  const road = buildRoad(path, nodes, last, level);
-  const focus = nodes[party ? party.id : level];
-  scrollToNode(focus, !settings.reducedMotion);
-  if (party) celebrateOnMap(party, nodes, road);
-  else {
-    const num = focus.querySelector<HTMLElement>('.num');
-    if (num) springFrom(num, 0.4, 2);
-  }
-}
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-/** Draws the road under the nodes: the full way, the part already travelled, and the next stretch. */
-function buildRoad(path: HTMLElement, nodes: HTMLButtonElement[], last: number, level: number) {
-  const base = path.getBoundingClientRect();
-  const pts: Pt[] = [];
-  for (let id = 1; id <= last; id++) {
-    const r = nodes[id].getBoundingClientRect();
-    pts.push([r.left - base.left + r.width / 2, r.top - base.top + r.height / 2]);
-  }
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.classList.add('map-road');
-  svg.setAttribute('width', String(path.scrollWidth));
-  svg.setAttribute('height', String(path.scrollHeight));
-  const line = (cls: string, d: string) => {
-    const p = document.createElementNS(SVG_NS, 'path');
-    p.setAttribute('class', cls);
-    p.setAttribute('d', d);
-    svg.append(p);
-    return p;
-  };
-  line('road-base', roadPath(pts));
-  const done = line('road-done', roadPath(pts, 0, level - 1));
-  const next = line('road-next', roadPath(pts, level - 1, level));
-  path.prepend(svg);
-  return {
-    svg,
-    pts,
-    /** Moves the travelled part and the flowing stretch on to [lv]. */
-    set(lv: number) {
-      done.setAttribute('d', roadPath(pts, 0, lv - 1));
-      next.setAttribute('d', roadPath(pts, lv - 1, lv));
-    },
-    line,
-  };
-}
-
-/** Scrolls the map so [node] is centered, gliding there (eased) unless [smooth] is false. */
-function scrollToNode(node: HTMLElement, smooth: boolean): void {
-  const box = $('map-scroll');
-  const to = () => {
-    const n = node.getBoundingClientRect();
-    const b = box.getBoundingClientRect();
-    return Math.max(0, box.scrollTop + n.top - b.top - b.height / 2 + n.height / 2);
-  };
-  const target = to();
-  if (!smooth) {
-    box.scrollTop = target;
-    return;
-  }
-  // Start a little below and glide up the road to the level.
-  const from = Math.min(box.scrollHeight, target + box.clientHeight * 0.6);
-  box.scrollTop = from;
-  const t0 = performance.now();
-  const dur = FEEL.map.scrollTime * 1000;
-  const step = () => {
-    const p = Math.min(1, (performance.now() - t0) / dur);
-    box.scrollTop = from + (target - from) * (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
-    if (p < 1 && node.isConnected) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
-
-/** After a win: the new stars land on the node, the road draws on to the next level, which unlocks. */
-function celebrateOnMap(party: NonNullable<typeof mapCelebration>, nodes: HTMLButtonElement[], road: ReturnType<typeof buildRoad>): void {
-  const M = FEEL.map;
-  const node = nodes[party.id];
-  const next = nodes[party.id + 1];
-  const unlock = () => {
-    if (!next) return;
-    node.classList.remove('current');
-    next.className = 'map-node open current';
-    next.innerHTML = nodeHtml(party.id + 1, true, save.levelStars[party.id + 1] ?? 0);
-    road.set(party.id + 1);
-    sfx.levelUnlock();
-    settings.vibrate(FEEL.haptics.unlock);
-    springFrom(next, 0.4, 3);
-    const r = next.getBoundingClientRect();
-    overlay.burst(r.left + r.width / 2, r.top + r.height / 2, ['#7dff9a', '#ffe27a', '#ffffff'], 22, 220, 0.7, 200);
-  };
-  const stars = node.querySelectorAll<HTMLElement>('.node-stars i');
-  if (settings.reducedMotion) {
-    for (let i = party.before; i < party.after; i++) stars[i]?.classList.add('on');
-    if (party.unlocked) unlock();
-    return;
-  }
-  uiTimeline.clear();
-  let t = M.landDelay;
-  for (let i = party.before; i < party.after; i++) {
-    uiTimeline.at(t, () => {
-      const el = stars[i];
-      if (!el?.isConnected) return;
-      el.classList.add('on');
-      springFrom(el, 0.1, 6);
-      sfx.star(i);
-      settings.vibrate(FEEL.haptics.star + i * 8);
-      const r = el.getBoundingClientRect();
-      overlay.burst(r.left + r.width / 2, r.top + r.height / 2, ['#ffe27a', '#ffffff'], 10, 160, 0.5, 150);
-    });
-    t += M.starGap;
-  }
-  if (!party.unlocked || !next) return;
-  uiTimeline.at(t, () => {
-    if (!node.isConnected) return;
-    // The stretch to the next level draws itself on in gold.
-    const p = road.line('road-draw', roadPath(road.pts, party.id - 1, party.id));
-    const len = p.getTotalLength();
-    p.style.strokeDasharray = String(len);
-    p.style.strokeDashoffset = String(len);
-    void p.getBoundingClientRect();
-    p.style.transition = `stroke-dashoffset ${M.drawTime}s ease-in-out`;
-    p.style.strokeDashoffset = '0';
-    sfx.pathDraw();
-  });
-  uiTimeline.at(t + M.drawTime, () => {
-    if (!node.isConnected) return;
-    unlock();
-    renderHub(); // badges reflect the new level (streak, daily, castle)
-  });
-  // Queued popups (area complete, daily reward) wait until the celebration has played.
-  celebratingUntil = performance.now() + (t + M.drawTime + 0.6) * 1000;
 }
 
 // ------------------------------------------------------------------ modal
@@ -912,7 +893,8 @@ function relabel(): void {
   renderTopbar();
   renderHub();
   if (!$('home').classList.contains('hidden')) renderHome();
-  if (!$('map').classList.contains('hidden')) renderMap();
+  if (!$('friends').classList.contains('hidden')) renderFriends();
+  if (!$('clans').classList.contains('hidden')) renderClans();
   if (game) $('level-label').textContent = t('المستوى {n}', { n: game.def.id });
 }
 
@@ -1414,9 +1396,8 @@ const ui: GameUI = {
           label: t('متابعة'),
           cls: 'green big',
           onClick: () => {
-            // Back to the map, where the win lands: stars, road, next level.
-            mapCelebration = { id, before: best, after: Math.max(best, stars), unlocked };
-            onModalClose = () => show('map');
+            // Back home, where the next level waits on the big button.
+            onModalClose = () => show('home');
             closeModal();
           },
         },
@@ -1553,8 +1534,8 @@ function loseLevel(g: Game): void {
     `<div class="big-emoji calm">⏳</div><h2>${t('نفدت الحركات')}</h2><p class="sub">${t('بقي عليك:')}</p><div class="goal-preview"></div>` +
       `<p class="sub small">${t('خسرت روحاً — حاول مرة ثانية!')}</p>`,
     [
-      { label: t('حاول مجدداً'), cls: 'green', onClick: () => ((onModalClose = () => (show('map'), preLevel(g.def.id))), closeModal()) },
-      { label: t('الخريطة'), cls: 'gray', onClick: () => ((onModalClose = () => show('map')), closeModal()) },
+      { label: t('حاول مجدداً'), cls: 'green', onClick: () => ((onModalClose = () => (show('home'), preLevel(g.def.id))), closeModal()) },
+      { label: t('الرئيسية'), cls: 'gray', onClick: () => ((onModalClose = () => show('home')), closeModal()) },
     ],
   );
   panel.classList.add('lose');
@@ -1840,19 +1821,14 @@ window.addEventListener('resize', () => {
 });
 
 $('play-btn').onclick = () => (sfx.click(), preLevel(save.level));
-$('map-btn').onclick = () => (sfx.click(), show('map'));
+$('friends-btn').onclick = () => (sfx.click(), show('friends'));
+$('clans-btn').onclick = () => (sfx.click(), show('clans'));
 $('nav-home').onclick = () => (sfx.click(), show('home'));
 $('nav-daily').onclick = () => {
   sfx.click();
   if (dailyUnlocked(save)) openDaily();
   else toast(t('🎁 الهدايا اليومية بتنفتح بالمستوى {n}', { n: META.dailyUnlockLevel }), 2.5);
 };
-$('nav-streak').onclick = () => {
-  sfx.click();
-  if (streakUnlocked(save)) openStreakInfo();
-  else toast(t('🔥 سلسلة الفوز بتنفتح بالمستوى {n}', { n: META.streakUnlockLevel }), 2.5);
-};
-$('map-back').onclick = () => (sfx.click(), show('home'));
 $('tasks-btn').onclick = () => (sfx.click(), openTasks());
 $('area-prev').onclick = () => browseArea(-1);
 $('area-next').onclick = () => browseArea(1);
@@ -1894,7 +1870,7 @@ platform.onBack(() => {
     else $('pause').click();
     return true;
   }
-  if (!$('map').classList.contains('hidden')) {
+  if ($('friends').classList.contains('hidden') === false || $('clans').classList.contains('hidden') === false) {
     sfx.click();
     show('home');
     return true;
@@ -2062,8 +2038,7 @@ if (import.meta.env.DEV || /[?&](debug|perf)\b/.test(location.search)) {
     },
     perfMap() {
       closeModal();
-      mapCelebration = { id: Math.max(1, save.level), before: 0, after: 3, unlocked: true };
-      show('map');
+      show('home');
     },
     perfDone() {
       closeModal();
@@ -2145,11 +2120,6 @@ if (import.meta.env.DEV) {
     ui,
     tutor,
     uiTimeline,
-    /** Previews the map win celebration for level [id] (renders only; the save is untouched). */
-    celebrate(id: number) {
-      mapCelebration = { id, before: 0, after: 3, unlocked: true };
-      show('map');
-    },
     settings,
     save,
   };

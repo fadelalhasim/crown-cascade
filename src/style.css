@@ -2915,3 +2915,220 @@ html.reduce-motion .room3d .part.poke {
 .settings .set-row .set-ico {
   flex: none;
 }
+
+/* ---- friends & clans (main.ts renderFriends / renderClans) */
+#friends,
+#clans {
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  background: linear-gradient(#79c4ff, #bfe6ff 45%, #e8f6ff);
+}
+.social-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 2px 16px;
+}
+.social-title {
+  margin: 0;
+  color: #fff;
+  font-size: 30px;
+  font-weight: 400;
+  text-align: center;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+}
+.social-sub {
+  margin: 4px 6px 0;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 400;
+}
+.social-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 22px;
+  background: var(--card);
+  box-shadow: 0 4px 0 var(--card-edge);
+  color: var(--ink);
+}
+.me-face {
+  flex: none;
+  width: 64px;
+  height: 70px;
+}
+.me-face.small {
+  width: 44px;
+  height: 48px;
+}
+.me-face svg {
+  width: 100%;
+  height: 100%;
+}
+.me-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.me-name {
+  font-size: 22px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.me-stats {
+  font-size: 14px;
+  opacity: 0.75;
+}
+.link-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #6a3fc0;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.code-chip {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 10px;
+  border: 2px dashed #9a6cf0;
+  border-radius: 14px;
+  background: #efe3ff;
+  color: #6a3fc0;
+  font: inherit;
+  cursor: pointer;
+}
+.code-chip small {
+  font-size: 12px;
+}
+.code-chip b {
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: 2px;
+}
+.social-card.empty {
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 16px;
+  text-align: center;
+}
+.social-card.empty.small {
+  padding: 12px;
+}
+.social-card.empty b {
+  font-size: 20px;
+  font-weight: 400;
+}
+.social-card.empty p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  opacity: 0.8;
+}
+.empty-art {
+  font-size: 54px;
+  line-height: 1.1;
+}
+.add-row .text-input {
+  flex: 1;
+  min-width: 0;
+}
+.text-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 2px solid #d9c79a;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+}
+.text-input:focus {
+  outline: 3px solid #9a6cf0;
+  outline-offset: 1px;
+}
+.text-input:disabled {
+  opacity: 0.6;
+}
+.text-input.shake {
+  animation: shake 0.35s;
+}
+.clan-card {
+  padding: 16px;
+  background: var(--clan);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.2);
+  color: #fff;
+}
+.clan-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 72px;
+  border-radius: 18px 18px 32px 32px;
+  border: 4px solid #fff;
+  background: rgba(255, 255, 255, 0.25);
+  font-size: 34px;
+}
+.clan-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.clan-info b {
+  font-size: 24px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.social-card.member b {
+  flex: 1;
+  min-width: 0;
+  font-size: 18px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.member .role {
+  font-size: 14px;
+  color: #c76a10;
+}
+.pick-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.pick {
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 3px solid transparent;
+  border-radius: 14px;
+  background: #e3f1ff;
+  font-size: 24px;
+  cursor: pointer;
+}
+.pick.swatch {
+  background: var(--sw);
+}
+.pick.on {
+  border-color: var(--ink);
+  transform: scale(1.08);
+}
