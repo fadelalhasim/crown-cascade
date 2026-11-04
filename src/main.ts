@@ -2,6 +2,7 @@ import './style.css';
 import { goalTotal, type GoalSpec, type LevelDef, type PreBooster } from './board';
 import { Sfx } from './audio';
 import { AREAS, areaDone, areaSvg, currentArea } from './castle';
+import { attachTilt } from './tilt';
 import { ECONOMY, IN_LEVEL, PRE_LEVEL, coinsForStars, offerPrice, type BoosterKind } from './economy';
 import { Game, type GameUI, type TargetBooster } from './game';
 import { getLevel } from './levels';
@@ -389,6 +390,11 @@ function taskAffordable(): boolean {
   const t = nextTask(save);
   return !!t && starsAvailable(save) >= t.cost;
 }
+
+attachTilt($('castle'), {
+  visible: () => !$('home').classList.contains('hidden'),
+  still: () => settings.reducedMotion,
+});
 
 function browseArea(step: number): void {
   const next = viewArea + step;

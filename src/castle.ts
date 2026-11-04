@@ -403,12 +403,33 @@ export function currentArea(done: Set<string>): number {
   return i < 0 ? AREAS.length - 1 : i;
 }
 
+/** Parts that lie on the ground (paths, floors, rugs, water, strings): they get only a thin edge. */
+const FLAT = new Set(['ground', 'fountain', 'kg-path', 'kg-pond', 'th-floor', 'th-carpet', 'hb-bunting', 'lb-rug']);
+
+/** How many stacked copies make a part's solid side (more reads deeper, costs more to paint). */
+export const DEPTH_STEPS = 6;
+const FLAT_STEPS = 2;
+
+/**
+ * A room in 2.5D: each built part sits on a stack of darker copies of itself, nudged one step
+ * toward the back each time, so walls, towers and furniture read as solid blocks. The step is a
+ * CSS variable pair (--dx, --dy) on the svg, so tilting the phone or dragging a finger turns the
+ * whole room a little and the sides follow the light. The sky and hills sit on a back layer that
+ * drifts the other way. Ghost (not yet built) parts stay flat outlines.
+ */
 export function areaSvg(area: Area, done: Set<string>, fresh?: string): string {
   const parts = area.parts
     .map(([id, svg]) => {
-      const cls = done.has(id) ? (id === fresh ? 'part fresh' : 'part') : 'part ghost';
-      return `<g class="${cls}">${svg}</g>`;
+      if (!done.has(id)) return `<g class="part ghost">${svg}</g>`;
+      const ref = `pt-${area.id}-${id}`;
+      const steps = FLAT.has(id) ? FLAT_STEPS : DEPTH_STEPS;
+      let depth = '';
+      for (let k = steps; k >= 1; k--) depth += `<use href="#${ref}" style="--k:${k}"/>`;
+      return `<g class="part${id === fresh ? ' fresh' : ''}"><g class="depth" aria-hidden="true">${depth}</g><g id="${ref}">${svg}</g></g>`;
     })
     .join('');
-  return `<svg viewBox="0 0 400 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${area.name}">${area.backdrop}${parts}</svg>`;
+  return (
+    `<svg class="room3d" viewBox="0 0 400 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${area.name}">` +
+    `<g class="layer-back">${area.backdrop}</g><g class="layer-front">${parts}</g></svg>`
+  );
 }

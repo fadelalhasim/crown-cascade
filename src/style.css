@@ -2733,3 +2733,27 @@ html.reduce-motion .day.today b {
   box-shadow: 0 3px 0 #c76a10;
   color: #fff;
 }
+
+/* ---- the room in 2.5D (castle.ts areaSvg + tilt.ts): stacked darker copies make each part's
+   solid side; the step follows --dx/--dy so the sides shift when the phone turns. */
+.castle {
+  --dx: 1.1px;
+  --dy: -0.8px;
+  --px: 0px;
+  --py: 0px;
+  touch-action: pan-y;
+}
+.room3d .depth {
+  filter: brightness(0.62) saturate(1.15);
+}
+.room3d .depth use {
+  transform: translate(calc(var(--dx) * var(--k)), calc(var(--dy) * var(--k)));
+}
+.room3d .layer-back {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  transform: translate(calc(var(--px) * -0.6), calc(var(--py) * -0.6)) scale(1.06);
+}
+.room3d .layer-front {
+  transform: translate(var(--px), var(--py));
+}
