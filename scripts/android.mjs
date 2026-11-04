@@ -14,7 +14,9 @@ if (!existsSync(cfgFile)) {
 }
 const cfg = JSON.parse(readFileSync(cfgFile, 'utf8'));
 const env = { ...process.env, JAVA_HOME: cfg.java, ANDROID_HOME: cfg.sdk, ANDROID_SDK_ROOT: cfg.sdk, GRADLE_USER_HOME: cfg.gradleHome };
-env.PATH = `${join(cfg.java, 'bin')};${env.PATH}`;
+// The copy above is case-sensitive, and Windows usually names this variable "Path".
+const pathKey = Object.keys(env).find((k) => k.toLowerCase() === 'path') ?? 'PATH';
+env[pathKey] = `${join(cfg.java, 'bin')};${env[pathKey] ?? ''}`;
 const adb = join(cfg.sdk, 'platform-tools', 'adb.exe');
 const apk = join(root, 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk');
 const APP = 'com.hfadi.crowncascade';
