@@ -11,7 +11,7 @@ import { ECONOMY, IN_LEVEL, PRE_LEVEL, coinsForStars, offerPrice, type BoosterKi
 import { Game, type GameUI, type TargetBooster } from './game';
 import { getLevel } from './levels';
 import { fillLives, formatCountdown, grantUnlimited, lives, loseLife, nextLifeIn, unlimitedLeft } from './lives';
-import { Renderer, drawBox, drawCarpet, drawGrass, drawTile } from './render';
+import { Renderer, drawBox, drawBubble, drawCarpet, drawGrass, drawJar, drawTile } from './render';
 import { load, starsAvailable, store, type SaveData } from './save';
 import { settings } from './feel/settings';
 import { applyPreset } from './feel/tuning';
@@ -731,6 +731,7 @@ function goalIcon(kind: GoalKind, color: number, size: number): HTMLCanvasElemen
   else if (kind === 'box') drawBox(ctx, 0, 0, size, 1);
   else if (kind === 'grass') drawGrass(ctx, 0, 0, size);
   else if (kind === 'carpet') drawCarpet(ctx, 0, 0, size);
+  else if (kind === 'bubble') drawBubble(ctx, 0, 0, size); else if (kind === 'jar') drawJar(ctx, 0, 0, size, -1);
   else drawTile(ctx, 0, 'none', size / 2, size / 2, size * 1.05, 0, true);
   return c;
 }
@@ -1261,7 +1262,9 @@ function flyGoals(g: Game, e: Parameters<NonNullable<GameUI['goalFx']>>[1], befo
     let cells: { r: number; c: number; delay: number }[] = [];
     if (e.type === 'collect') cells = goal.type === 'items' ? e.items.map((it) => ({ ...it, delay: 0 })) : [];
     else if (goal.type === 'color') cells = e.ev.cleared.filter((t) => t.color === goal.color);
-    else if (goal.type === 'box') cells = e.ev.boxes.filter((b) => b.hp === 0 && !e.ev.chests.some((k) => k.r === b.r && k.c === b.c));
+    else if (goal.type === 'box') cells = e.ev.boxes.filter((b) => b.hp === 0 && b.jar === undefined && !e.ev.chests.some((k) => k.r === b.r && k.c === b.c));
+    else if (goal.type === 'jar') cells = e.ev.boxes.filter((b) => b.jar !== undefined);
+    else if (goal.type === 'bubble') cells = e.ev.ice.filter((i) => i.bubble && i.left === 0);
     else if (goal.type === 'grass') cells = e.ev.grass;
     else if (goal.type === 'carpet') cells = e.ev.carpet;
     const slot = goalEls[i]?.item;

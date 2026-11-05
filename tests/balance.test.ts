@@ -46,7 +46,11 @@ function value(b: Board, a: Pos, c: Pos, rng: Rng): number {
         if (cell.ice > 0) v += 2;
         if (!cell.carpet && need('carpet') && g.cells.some(([rr, kk]) => b.cells[rr][kk].carpet)) v += 3;
         for (const [dr, dk] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
-          if (b.inside(r + dr, k + dk) && b.cells[r + dr][k + dk].box > 0 && need('box')) v += 5;
+          if (!b.inside(r + dr, k + dk)) continue;
+          const n = b.cells[r + dr][k + dk];
+          if (n.box > 0 && n.jar < 0 && need('box')) v += 5;
+          if (n.jar >= 0 && n.jar === g.color && need('jar')) v += 6;
+          if (n.bubble && need('bubble')) v += 4;
         }
         if (need('items')) for (let rr = r - 1; rr >= 0; rr--) if (b.cells[rr][k].tile?.item) v += 8;
       }

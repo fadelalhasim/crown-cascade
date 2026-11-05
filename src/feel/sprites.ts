@@ -3,6 +3,8 @@ import {
   SHAPES as PIECE_SHAPES,
   drawBomb,
   drawBox,
+  drawBubble,
+  drawJar,
   drawCarpet,
   drawChest,
   drawEgg,
@@ -36,7 +38,7 @@ export type Sprite = HTMLCanvasElement;
 export const HAMMER_R = 0.62;
 
 const SPECIAL_INDEX: Record<Special, number> = { none: 1, rocketH: 7, rocketV: 8, bomb: 9, propeller: 10, light: 11 };
-const OBSTACLE_INDEX = { box: 0, chest: 1, ice: 2, grass: 3, carpet: 4, exit: 5 };
+const OBSTACLE_INDEX = { box: 0, chest: 1, ice: 2, grass: 3, carpet: 4, exit: 5, bubble: 6, jar: 7 };
 
 /** Tile sprites are this many cells wide, leaving room for glows. */
 export const TILE_BOX = 1.7;
@@ -165,8 +167,9 @@ export class Sprites {
     return s;
   }
 
-  obstacle(kind: 'box' | 'chest' | 'ice' | 'grass' | 'carpet' | 'exit', n = 1): Sprite {
-    const idx = OBSTACLE_INDEX[kind] * 4 + n;
+  /** [n]: hits left for crates and ice; for a jar, its colour (0-5). */
+  obstacle(kind: 'box' | 'chest' | 'ice' | 'grass' | 'carpet' | 'exit' | 'bubble' | 'jar', n = 1): Sprite {
+    const idx = OBSTACLE_INDEX[kind] * 8 + n;
     const hit = this.obstacles[idx];
     if (hit) return hit;
     const s = this.cell;
@@ -184,6 +187,10 @@ export class Sprites {
           return drawCarpet(ctx, 0, 0, s);
         case 'exit':
           return drawExit(ctx, 0, 0, s);
+        case 'bubble':
+          return drawBubble(ctx, 0, 0, s);
+        case 'jar':
+          return drawJar(ctx, 0, 0, s, n);
       }
     }));
   }

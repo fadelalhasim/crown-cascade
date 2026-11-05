@@ -491,6 +491,81 @@ export function drawIce(ctx: Ctx, x: number, y: number, s: number, layers = 1): 
   }
 }
 
+/** A soap bubble around a trapped tile: clear in the middle, a pastel rim and one soft highlight. */
+export function drawBubble(ctx: Ctx, x: number, y: number, s: number): void {
+  const cx = x + s / 2;
+  const cy = y + s / 2;
+  const r = s * 0.47;
+  const g = ctx.createRadialGradient(cx - r * 0.25, cy - r * 0.3, r * 0.2, cx, cy, r);
+  g.addColorStop(0, 'rgba(255, 255, 255, 0.12)');
+  g.addColorStop(0.6, 'rgba(210, 240, 255, 0.28)');
+  g.addColorStop(0.88, 'rgba(170, 150, 255, 0.65)');
+  g.addColorStop(1, 'rgba(255, 170, 225, 0.9)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = s * 0.05;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+  ctx.stroke();
+  // The highlight: a curved streak at the top left and a small dot.
+  ctx.lineCap = 'round';
+  ctx.lineWidth = s * 0.06;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.72, Math.PI * 1.08, Math.PI * 1.42);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.beginPath();
+  ctx.arc(cx + r * 0.42, cy + r * 0.45, s * 0.035, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/**
+ * A clay jar glazed in one tile colour (or plain clay for -1), with that colour's tile symbol
+ * on its belly so it reads without colour too.
+ */
+export function drawJar(ctx: Ctx, x: number, y: number, s: number, color: number): void {
+  const sw = color >= 0 ? PALETTE[color % PALETTE.length] : { main: '#d9a066', dark: '#8a5326', light: '#f4d3a8' };
+  const cx = x + s / 2;
+  const top = y + s * 0.12;
+  const bot = y + s * 0.92;
+  // Body: wide belly, narrow neck.
+  ctx.beginPath();
+  ctx.moveTo(cx - s * 0.17, top + s * 0.08);
+  ctx.bezierCurveTo(cx - s * 0.5, top + s * 0.25, cx - s * 0.46, bot, cx - s * 0.2, bot);
+  ctx.lineTo(cx + s * 0.2, bot);
+  ctx.bezierCurveTo(cx + s * 0.46, bot, cx + s * 0.5, top + s * 0.25, cx + s * 0.17, top + s * 0.08);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(x, 0, x + s, 0);
+  g.addColorStop(0, sw.light);
+  g.addColorStop(0.45, sw.main);
+  g.addColorStop(1, sw.dark);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.lineWidth = s * 0.04;
+  ctx.strokeStyle = sw.dark;
+  ctx.stroke();
+  // Rim.
+  roundRect(ctx, cx - s * 0.22, top, s * 0.44, s * 0.11, s * 0.05);
+  ctx.fillStyle = sw.light;
+  ctx.fill();
+  ctx.stroke();
+  // A pale band with the colour's symbol.
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.beginPath();
+  ctx.ellipse(cx, y + s * 0.6, s * 0.18, s * 0.16, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (color >= 0) {
+    ctx.save();
+    ctx.translate(cx, y + s * 0.6);
+    ctx.fillStyle = sw.dark;
+    ctx.strokeStyle = sw.dark;
+    drawSymbol(ctx, color, s * 0.42);
+    ctx.restore();
+  }
+}
+
 /** Royal carpet under a cell: red velvet with a gold trim. */
 export function drawCarpet(ctx: Ctx, x: number, y: number, s: number): void {
   const p = s * 0.03;

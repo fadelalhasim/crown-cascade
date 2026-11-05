@@ -210,6 +210,8 @@ export class ViewModel {
   ice: number[][];
   grass: boolean[][];
   carpet: boolean[][];
+  bubble: boolean[][];
+  jar: number[][];
 
   constructor(b: Board) {
     this.grid = b.cells.map((row) => row.map((cell) => cell.tile?.id ?? null));
@@ -218,6 +220,8 @@ export class ViewModel {
     this.ice = b.cells.map((row) => row.map((cell) => cell.ice));
     this.grass = b.cells.map((row) => row.map((cell) => cell.grass));
     this.carpet = b.cells.map((row) => row.map((cell) => cell.carpet));
+    this.bubble = b.cells.map((row) => row.map((cell) => cell.bubble));
+    this.jar = b.cells.map((row) => row.map((cell) => cell.jar));
     b.cells.forEach((row, r) =>
       row.forEach((cell, c) => {
         const t = cell.tile;
@@ -264,10 +268,16 @@ export class ViewModel {
           this.tiles.delete(cl.id);
           if (this.grid[cl.r][cl.c] === cl.id) this.grid[cl.r][cl.c] = null;
         }
-        for (const bx of ev.boxes) this.box[bx.r][bx.c] = bx.hp;
+        for (const bx of ev.boxes) {
+          this.box[bx.r][bx.c] = bx.hp;
+          if (bx.hp === 0) this.jar[bx.r][bx.c] = -1;
+        }
         for (const ch of ev.chests) this.chest[ch.r][ch.c] = false;
         for (const g of ev.grass) this.grass[g.r][g.c] = false;
-        for (const i of ev.ice) this.ice[i.r][i.c] = i.left;
+        for (const i of ev.ice) {
+          this.ice[i.r][i.c] = i.left;
+          if (i.left === 0) this.bubble[i.r][i.c] = false;
+        }
         for (const k of ev.carpet) this.carpet[k.r][k.c] = true;
         for (const cr of ev.created) {
           const t = cr.tile;
@@ -327,6 +337,8 @@ export class ViewModel {
         if (this.ice[r][c] !== cell.ice) return `${at} ice ${cell.ice} vs ${this.ice[r][c]}`;
         if (this.grass[r][c] !== cell.grass) return `${at} grass`;
         if (this.carpet[r][c] !== cell.carpet) return `${at} carpet`;
+        if (this.bubble[r][c] !== cell.bubble) return `${at} bubble`;
+        if (this.jar[r][c] !== cell.jar) return `${at} jar`;
         if (this.chest[r][c] !== cell.chest) return `${at} chest`;
       }
     }

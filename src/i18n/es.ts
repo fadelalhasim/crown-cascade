@@ -265,6 +265,8 @@ const es: Record<string, string> = {
   'قريباً: دردشة، طلب أرواح، وبطولات الفرق.': 'Pronto: chat, pedir vidas y torneos de clanes.',
   'لاعب': 'Jugador',
   'لسا ما عندك أصدقاء': 'Aún no tienes amigos',
+  'الفقاعة حابسة القطعة: طابق جنبها لتفقعها': 'La burbuja atrapa la pieza: combina a su lado para reventarla',
+  'الجرّة بتنكسر بس لما تطابق جنبها نفس لونها': 'La jarra solo se rompe si combinas su mismo color a su lado',
 };
 
 export default es;

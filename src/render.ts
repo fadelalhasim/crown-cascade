@@ -14,7 +14,7 @@ import { HAMMER_R, Sprites, TILE_BOX } from './feel/sprites';
 import { TweenManager } from './feel/tween';
 import { ViewModel, type MoveEvent } from './turn';
 
-export { PALETTE, drawBox, drawCarpet, drawChest, drawGrass, drawIce, drawTile } from './art';
+export { PALETTE, drawBox, drawBubble, drawCarpet, drawChest, drawGrass, drawIce, drawJar, drawTile } from './art';
 
 /** Called while events play, so the HUD and sounds stay in sync with the visuals. */
 export interface PlayHooks {
@@ -208,7 +208,7 @@ export class Renderer {
   private dying: Dying[] = [];
   private fx: Effect[] = [];
   /** What obstacles look like right now (changes at each hit's delay). */
-  private ob = { box: [] as number[][], chest: [] as boolean[][], ice: [] as number[][], grass: [] as boolean[][], carpet: [] as boolean[][] };
+  private ob = { box: [] as number[][], chest: [] as boolean[][], ice: [] as number[][], grass: [] as boolean[][], carpet: [] as boolean[][], bubble: [] as boolean[][], jar: [] as number[][] };
   private holes: boolean[][] = [];
   private exits: boolean[][] = [];
   private falling = 0;
@@ -353,6 +353,8 @@ export class Renderer {
     this.ob.ice = vm.ice.map((r) => r.slice());
     this.ob.grass = vm.grass.map((r) => r.slice());
     this.ob.carpet = vm.carpet.map((r) => r.slice());
+    this.ob.bubble = vm.bubble.map((r) => r.slice());
+    this.ob.jar = vm.jar.map((r) => r.slice());
   }
 
   resize(): void {
@@ -1060,7 +1062,13 @@ export class Renderer {
         const chest = this.ob.chest[b.r][b.c];
         this.ob.box[b.r][b.c] = b.hp;
         this.jolt[b.r][b.c] = 1;
-        if (chest) this.emit.sparkles(b.c + 0.5, b.r + 0.5, '#ffe27a', 3);
+        if (b.jar !== undefined) {
+          // A jar shatters into shards of its glaze.
+          this.ob.jar[b.r][b.c] = -1;
+          const sw = Sprites.color(b.jar);
+          this.emit.shards(b.c + 0.5, b.r + 0.5, sw.main, sw.dark, 10, 1.2);
+          this.emit.sparkles(b.c + 0.5, b.r + 0.5, sw.light, 4);
+        } else if (chest) this.emit.sparkles(b.c + 0.5, b.r + 0.5, '#ffe27a', 3);
         else this.emit.splinters(b.c + 0.5, b.r + 0.5, b.hp === 0);
         this.sfx?.crack(0, b.hp === 0);
         if (b.hp === 0) this.camera.shake(0.06);
@@ -1088,6 +1096,14 @@ export class Renderer {
       later(i.delay, () => {
         this.ob.ice[i.r][i.c] = i.left;
         this.jolt[i.r][i.c] = 1;
+        if (i.bubble) {
+          // A bubble pops: a quick ring and a few droplets, no ice shards.
+          this.ob.bubble[i.r][i.c] = false;
+          this.emit.ring(i.c + 0.5, i.r + 0.5, 0.7, '#e8dcff', 0.25, 0.8);
+          this.emit.sparkles(i.c + 0.5, i.r + 0.5, '#d8f0ff', 6, 2);
+          this.sfx?.ice(0, false);
+          return;
+        }
         this.emit.ice(i.c + 0.5, i.r + 0.5, i.left === 0);
         this.sfx?.ice(0, i.left === 0);
       });
@@ -2308,6 +2324,10 @@ export class Renderer {
         return this.sprites.obstacle('box', 1);
       case 'grass':
         return this.sprites.obstacle('grass');
+      case 'bubble':
+        return this.sprites.obstacle('bubble');
+      case 'jar':
+        return this.sprites.obstacle('jar', 0);
       default:
         return this.sprites.obstacle('carpet');
     }
@@ -2828,9 +2848,10 @@ export class Renderer {
     for (let r = 0; r < b.rows; r++) {
       for (let c = 0; c < b.cols; c++) {
         const hp = this.ob.box[r][c];
-        if (hp > 0) this.drawCell(ctx, this.sprites.obstacle(this.ob.chest[r][c] ? 'chest' : 'box', hp), r, c);
+        const jar = this.ob.jar[r][c];
+        if (hp > 0) this.drawCell(ctx, jar >= 0 ? this.sprites.obstacle('jar', jar) : this.sprites.obstacle(this.ob.chest[r][c] ? 'chest' : 'box', hp), r, c);
         const ice = this.ob.ice[r][c];
-        if (ice > 0) this.drawCell(ctx, this.sprites.obstacle('ice', ice), r, c);
+        if (ice > 0) this.drawCell(ctx, this.ob.bubble[r][c] ? this.sprites.obstacle('bubble') : this.sprites.obstacle('ice', ice), r, c);
       }
     }
 

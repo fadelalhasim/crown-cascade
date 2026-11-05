@@ -142,7 +142,7 @@ export const COMBO_SCRIPT: Script = {
 export const COMBO_FROM_LEVEL = 9;
 
 /** One-line intros for each obstacle (by layout char), the first time a level has it. */
-export const OBSTACLES: { ch: string; caption: string; at: (b: Board, r: number, c: number) => boolean }[] = [
+export const OBSTACLES: { ch: string; chars?: string; caption: string; at: (b: Board, r: number, c: number) => boolean }[] = [
   { ch: 'b', caption: 'الصناديق بتنكسر لما تطابق جنبها', at: (b, r, c) => b.cells[r][c].box === 1 && !b.cells[r][c].chest },
   { ch: 'B', caption: 'الصندوق المقوّى بدّه ضربتين', at: (b, r, c) => b.cells[r][c].box === 2 && !b.cells[r][c].chest },
   { ch: 'g', caption: 'طابق فوق العشب لتجزّه', at: (b, r, c) => b.cells[r][c].grass },
@@ -151,7 +151,12 @@ export const OBSTACLES: { ch: string; caption: string; at: (b: Board, r: number,
   { ch: '*', caption: 'نزّل البيضة الذهبية لآخر اللوحة لتجمعها', at: (b, r, c) => !!b.cells[r][c].tile?.item },
   { ch: 'c', caption: 'طابق فوق السجّاد لتفرشه أبعد', at: (b, r, c) => b.cells[r][c].carpet },
   { ch: 't', caption: 'صندوق الكنز بدّه 3 ضربات، وفيه عملات!', at: (b, r, c) => b.cells[r][c].chest },
+  { ch: 'o', caption: 'الفقاعة حابسة القطعة: طابق جنبها لتفقعها', at: (b, r, c) => b.cells[r][c].bubble },
+  { ch: '0', chars: '012345', caption: 'الجرّة بتنكسر بس لما تطابق جنبها نفس لونها', at: (b, r, c) => b.cells[r][c].jar >= 0 },
 ];
+
+/** Whether a level's layout contains this obstacle (any of its layout characters). */
+const has = (chars: string, o: (typeof OBSTACLES)[number]) => [...(o.chars ?? o.ch)].some((ch) => chars.includes(ch));
 
 export function obstacleScript(o: (typeof OBSTACLES)[number]): Script {
   return {
@@ -170,7 +175,7 @@ export function obstacleScript(o: (typeof OBSTACLES)[number]): Script {
 export function scriptsFor(def: LevelDef, seen: readonly string[]): Script[] {
   const chars = def.layout.join('');
   const out: Script[] = [];
-  for (const o of OBSTACLES) if (chars.includes(o.ch) && !seen.includes(`obs:${o.ch}`)) out.push(obstacleScript(o));
+  for (const o of OBSTACLES) if (has(chars, o) && !seen.includes(`obs:${o.ch}`)) out.push(obstacleScript(o));
   const level = LEVEL_SCRIPTS[def.id];
   if (level && !seen.includes(level.id)) out.push(level);
   return out;
@@ -183,7 +188,7 @@ export function seenBefore(level: number, layouts: (id: number) => string[]): st
   if (level > COMBO_FROM_LEVEL) ids.add(COMBO_SCRIPT.id);
   for (let id = 1; id < level; id++) {
     const chars = layouts(id).join('');
-    for (const o of OBSTACLES) if (chars.includes(o.ch)) ids.add(`obs:${o.ch}`);
+    for (const o of OBSTACLES) if (has(chars, o)) ids.add(`obs:${o.ch}`);
   }
   return [...ids];
 }

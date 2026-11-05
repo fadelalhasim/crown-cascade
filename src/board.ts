@@ -30,6 +30,10 @@ export interface Cell {
   chest: boolean;
   /** Golden eggs that reach this cell are collected. */
   exit: boolean;
+  /** The tile's one ice layer is a bubble: any match next to it pops it too. */
+  bubble: boolean;
+  /** The crate here is a colour jar (0-5): only a match of that colour beside it, or a blast, breaks it; -1 otherwise. */
+  jar: number;
   tile: Tile | null;
 }
 
@@ -38,7 +42,9 @@ export type GoalSpec =
   | { type: 'box' }
   | { type: 'grass' }
   | { type: 'items' }
-  | { type: 'carpet'; count: number };
+  | { type: 'carpet'; count: number }
+  | { type: 'bubble' }
+  | { type: 'jar' };
 
 export interface LevelDef {
   id: number;
@@ -47,7 +53,9 @@ export interface LevelDef {
   /**
    * '.' tile, '#' hole, 'b' crate, 'B' strong crate, 'g' grass under a tile,
    * 'i' iced tile, 'I' double ice, '*' golden egg, 'c' carpet under a tile,
-   * 't' treasure chest (3 hits, gives coins). The lowest cell of each column is an exit.
+   * 't' treasure chest (3 hits, gives coins), 'o' bubble (a trapped tile any neighbouring match
+   * pops), '0'-'5' colour jar (only a match of that colour beside it breaks it).
+   * The lowest cell of each column is an exit.
    */
   layout: string[];
   goals: GoalSpec[];
@@ -117,10 +125,11 @@ export interface ClearedTile {
 
 export interface ClearEvents {
   cleared: ClearedTile[];
-  boxes: { r: number; c: number; hp: number; delay: number }[];
+  /** [jar]: the colour of a jar that broke here. */
+  boxes: { r: number; c: number; hp: number; delay: number; jar?: number }[];
   grass: { r: number; c: number; delay: number }[];
-  /** [left] is the ice layers still on the tile. */
-  ice: { r: number; c: number; delay: number; left: number }[];
+  /** [left] is the ice layers still on the tile; [bubble] when it was a bubble. */
+  ice: { r: number; c: number; delay: number; left: number; bubble?: boolean }[];
   /** Cells newly covered by spreading carpet. */
   carpet: { r: number; c: number; delay: number }[];
   /** Treasure chests opened this pass. */
@@ -142,6 +151,8 @@ export interface Spawn {
 
 type HitFn = (r: number, c: number, delay: number) => void;
 
+const JAR = /^[0-5]$/;
+
 const DIRS: Pos[] = [
   [0, 1],
   [1, 0],
@@ -154,8 +165,8 @@ export const LINE_STEP = 0.045;
 export const CHAIN_GAP = 0.09;
 export const PROP_FLIGHT = 0.65;
 
-export function countLayout(layout: string[], type: 'box' | 'grass' | 'items' | 'carpet'): number {
-  const chars = type === 'box' ? 'bB' : type === 'grass' ? 'g' : type === 'carpet' ? 'c' : '*';
+export function countLayout(layout: string[], type: 'box' | 'grass' | 'items' | 'carpet' | 'bubble' | 'jar'): number {
+  const chars = { box: 'bB', grass: 'g', carpet: 'c', items: '*', bubble: 'o', jar: '012345' }[type];
   return [...layout.join('')].filter((ch) => chars.includes(ch)).length;
 }
 
@@ -192,9 +203,11 @@ export class Board {
     this.cells = def.layout.map((line) =>
       [...line].map((ch) => ({
         hole: ch === '#',
-        box: ch === 'b' ? 1 : ch === 'B' ? 2 : ch === 't' ? 3 : 0,
+        box: ch === 'b' || JAR.test(ch) ? 1 : ch === 'B' ? 2 : ch === 't' ? 3 : 0,
         grass: ch === 'g',
-        ice: ch === 'I' ? 2 : ch === 'i' ? 1 : 0,
+        ice: ch === 'I' ? 2 : ch === 'i' || ch === 'o' ? 1 : 0,
+        bubble: ch === 'o',
+        jar: JAR.test(ch) ? Number(ch) : -1,
         carpet: ch === 'c',
         chest: ch === 't',
         exit: false,
@@ -631,7 +644,12 @@ export class Board {
         for (const [dr, dc] of DIRS) {
           const rr = r + dr;
           const cc = c + dc;
-          if (this.inside(rr, cc) && this.cells[rr][cc].box > 0) mark(boxHit, rr * W + cc, 0);
+          if (!this.inside(rr, cc)) continue;
+          const n = this.cells[rr][cc];
+          // A colour jar only answers a match of its own colour.
+          if (n.box > 0 && (n.jar < 0 || n.jar === g.color)) mark(boxHit, rr * W + cc, 0);
+          // A bubble pops when anything matches next to it.
+          if (n.bubble && n.ice > 0 && n.tile) mark(iceHit, rr * W + cc, 0);
         }
       }
     }
@@ -850,11 +868,14 @@ export class Board {
       const c = i % W;
       const cell = this.cells[r][c];
       cell.box = Math.max(0, cell.box - 1);
-      ev.boxes.push({ r, c, hp: cell.box, delay });
+      ev.boxes.push({ r, c, hp: cell.box, delay, jar: cell.box === 0 && cell.jar >= 0 ? cell.jar : undefined });
       if (cell.box === 0) {
         if (cell.chest) {
           cell.chest = false;
           ev.chests.push({ r, c, delay });
+        } else if (cell.jar >= 0) {
+          cell.jar = -1;
+          this.progress('jar');
         } else {
           this.progress('box');
         }
@@ -865,7 +886,12 @@ export class Board {
       const c = i % W;
       const cell = this.cells[r][c];
       cell.ice = Math.max(0, cell.ice - 1);
-      ev.ice.push({ r, c, delay, left: cell.ice });
+      const bubble = cell.bubble;
+      ev.ice.push({ r, c, delay, left: cell.ice, bubble: bubble || undefined });
+      if (bubble && cell.ice === 0) {
+        cell.bubble = false;
+        this.progress('bubble');
+      }
     }
     for (const [i, delay] of spread) {
       const r = Math.floor(i / W);

@@ -3,13 +3,15 @@ import { Rng } from './rng';
 
 // Colors: 0 red heart, 1 blue drop, 2 green leaf, 3 yellow star, 4 purple gem, 5 orange flower.
 // Layout: '.' tile, '#' hole, 'b'/'B' crate (1/2 hits), 'g' grass, 'i'/'I' ice (1/2 layers),
-// '*' golden egg, 'c' carpet, 't' treasure chest (3 hits, coins).
+// '*' golden egg, 'c' carpet, 't' treasure chest (3 hits, coins), 'o' bubble (any match beside
+// it pops it), '0'-'5' colour jar (only a match of that colour beside it breaks it).
 
 const open = (w: number, h: number) => Array.from({ length: h }, () => '.'.repeat(w));
 
 /**
  * Handmade levels. Each new obstacle first appears alone (crates 3, grass 4,
- * ice 6, golden eggs 9, double ice 21, carpet 23, chests 26) before being
+ * ice 6, golden eggs 9, bubbles 13, colour jars 16, double ice 21, carpet 23, chests 26)
+ * before being
  * mixed with others. Moves are generous:
  * the game is meant to be relaxing (see tests/balance.test.ts).
  */
@@ -107,10 +109,11 @@ const LEVELS: Omit<LevelDef, 'id'>[] = [
     ],
   },
   {
-    moves: 30,
+    // Bubbles: a trapped tile can't move; any match next to it pops the bubble.
+    moves: 26,
     colors: 5,
-    layout: ['........', '........', '........', 'BBB..BBB', '........', '........', 'b.bbbb.b', '........'],
-    goals: [{ type: 'box' }],
+    layout: ['........', '........', '..o..o..', '........', '.o.oo.o.', '........', '..o..o..', '........'],
+    goals: [{ type: 'bubble' }],
   },
   {
     moves: 36,
@@ -126,14 +129,11 @@ const LEVELS: Omit<LevelDef, 'id'>[] = [
     goals: [{ type: 'grass' }],
   },
   {
-    moves: 30,
-    colors: 6,
-    layout: open(8, 9),
-    goals: [
-      { type: 'color', color: 5, count: 20 },
-      { type: 'color', color: 2, count: 20 },
-      { type: 'color', color: 0, count: 20 },
-    ],
+    // Colour jars: only a match of the jar's colour right beside it breaks it.
+    moves: 28,
+    colors: 5,
+    layout: ['........', '........', '..0..1..', '........', '...44...', '.2....3.', '........', '........'],
+    goals: [{ type: 'jar' }],
   },
   {
     moves: 34,
@@ -230,10 +230,10 @@ const LEVELS: Omit<LevelDef, 'id'>[] = [
     goals: [{ type: 'items' }, { type: 'box' }],
   },
   {
-    moves: 32,
+    moves: 35,
     colors: 6,
-    layout: ['I......I', '........', '........', '........', '...II...', '........', '........', '........', 'I......I'],
-    goals: [{ type: 'color', color: 5, count: 18 }, { type: 'color', color: 1, count: 18 }, { type: 'color', color: 3, count: 18 }],
+    layout: ['o......o', '........', '...oo...', '........', 'I......I', '........', '...oo...', '........', 'o......o'],
+    goals: [{ type: 'bubble' }, { type: 'color', color: 1, count: 18 }],
   },
   {
     moves: 34,
@@ -256,8 +256,8 @@ const LEVELS: Omit<LevelDef, 'id'>[] = [
   {
     moves: 30,
     colors: 5,
-    layout: ['###..###', '##....##', '#......#', '..IiiI..', '........', '#......#', '##....##', '###..###'],
-    goals: [{ type: 'color', color: 1, count: 26 }, { type: 'color', color: 2, count: 26 }],
+    layout: ['###..###', '##....##', '#.0..1.#', '........', '..3..4..', '#......#', '##....##', '###..###'],
+    goals: [{ type: 'jar' }, { type: 'color', color: 2, count: 22 }],
   },
   {
     moves: 34,
@@ -284,10 +284,10 @@ const LEVELS: Omit<LevelDef, 'id'>[] = [
     goals: [{ type: 'grass' }, { type: 'box' }, { type: 'carpet', count: 30 }],
   },
   {
-    moves: 30,
+    moves: 32,
     colors: 5,
-    layout: ['........', '.ii..ii.', '........', '........', '........', '........', 'I.I..I.I', '........'],
-    goals: [{ type: 'color', color: 0, count: 25 }, { type: 'color', color: 2, count: 25 }],
+    layout: ['........', '.oo..oo.', '........', '..0..1..', '........', '........', '.o.22.o.', '........'],
+    goals: [{ type: 'bubble' }, { type: 'jar' }],
   },
   {
     moves: 32,
@@ -303,10 +303,10 @@ const LEVELS: Omit<LevelDef, 'id'>[] = [
     goals: [{ type: 'items' }, { type: 'grass' }],
   },
   {
-    moves: 34,
+    moves: 36,
     colors: 6,
-    layout: ['........', '........', '........', '...cc...', '...cc...', '........', '........', '........'],
-    goals: [{ type: 'carpet', count: 40 }],
+    layout: ['........', '..o..o..', '........', '...cc...', '...cc...', '........', '..o..o..', '........'],
+    goals: [{ type: 'carpet', count: 40 }, { type: 'bubble' }],
   },
   {
     moves: 39,
@@ -413,12 +413,31 @@ function generate(n: number): LevelDef {
   const withEggs = rng.next() < 0.3;
   if (withEggs) put(0, 1 + rng.int(3), '*');
 
+  // Bubbles to pop, or a pair of colour jars (mirrored, so each side has one).
+  const withBubbles = rng.next() < 0.3;
+  if (withBubbles) {
+    for (let k = 0; k < 2; k++) {
+      const r = 1 + rng.int(H - 3);
+      const c = rng.int(W / 2);
+      if (grid[r][c] === '.') put(r, c, 'o');
+    }
+  }
+  if (rng.next() < 0.25) {
+    const r = 2 + rng.int(H - 4);
+    const c = 1 + rng.int(W / 2 - 1);
+    if (grid[r][c] === '.') {
+      grid[r][c] = String(rng.int(5));
+      grid[r][W - 1 - c] = String(rng.int(5));
+    }
+  }
   const layout = grid.map((row) => row.join(''));
   const goals: GoalSpec[] = [];
   if (withEggs) goals.push({ type: 'items' });
   if (countLayout(layout, 'box')) goals.push({ type: 'box' });
   if (countLayout(layout, 'grass') && goals.length < 2) goals.push({ type: 'grass' });
   if (withCarpet && goals.length < 2) goals.push({ type: 'carpet', count: 30 + Math.min(10, Math.floor(n / 10)) });
+  if (countLayout(layout, 'bubble') && goals.length < 2) goals.push({ type: 'bubble' });
+  if (countLayout(layout, 'jar') && goals.length < 2) goals.push({ type: 'jar' });
   if (goals.length < 2) goals.push({ type: 'color', color: rng.int(5), count: 18 + Math.min(16, Math.floor(n / 3)) });
 
   const strongCrates = [...layout.join('')].filter((ch) => ch === 'B').length;

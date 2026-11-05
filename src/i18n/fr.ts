@@ -265,6 +265,8 @@ const fr: Record<string, string> = {
   'قريباً: دردشة، طلب أرواح، وبطولات الفرق.': 'Bientôt : discussion, demandes de vies et tournois de clans.',
   'لاعب': 'Joueur',
   'لسا ما عندك أصدقاء': 'Pas encore d’amis',
+  'الفقاعة حابسة القطعة: طابق جنبها لتفقعها': 'La bulle retient la pièce : fais une combinaison à côté pour l’éclater',
+  'الجرّة بتنكسر بس لما تطابق جنبها نفس لونها': 'La jarre ne se casse que si tu combines sa couleur juste à côté',
 };
 
 export default fr;
