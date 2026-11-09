@@ -540,6 +540,11 @@ export class Renderer {
     }
   }
 
+  /** The tile the player currently sees in this cell (the view lags the logic while a turn plays). */
+  shownId(p: Pos): number | null {
+    return this.vm?.idAt(p[0], p[1]) ?? null;
+  }
+
   /** Finger up (or the swap took over): the tile settles back. */
   release(): void {
     const v = this.pressed;

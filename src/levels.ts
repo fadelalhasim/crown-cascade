@@ -116,7 +116,7 @@ const LEVELS: Omit<LevelDef, 'id'>[] = [
     goals: [{ type: 'bubble' }],
   },
   {
-    moves: 36,
+    moves: 40,
     colors: 5,
     layout: ['........', '........', '.*..*...', '........', '..bb.bb.', '..bb.bb.', '........', '........', '........'],
     itemSpawns: 1,
@@ -230,7 +230,7 @@ const LEVELS: Omit<LevelDef, 'id'>[] = [
     goals: [{ type: 'items' }, { type: 'box' }],
   },
   {
-    moves: 35,
+    moves: 38,
     colors: 6,
     layout: ['o......o', '........', '...oo...', '........', 'I......I', '........', '...oo...', '........', 'o......o'],
     goals: [{ type: 'bubble' }, { type: 'color', color: 1, count: 18 }],
@@ -266,7 +266,7 @@ const LEVELS: Omit<LevelDef, 'id'>[] = [
     goals: [{ type: 'box' }, { type: 'grass' }],
   },
   {
-    moves: 32,
+    moves: 34,
     colors: 5,
     layout: ['c.......', '........', '........', '...tt...', '...tt...', '........', '........', '.......c'],
     goals: [{ type: 'carpet', count: 36 }],
@@ -284,7 +284,7 @@ const LEVELS: Omit<LevelDef, 'id'>[] = [
     goals: [{ type: 'grass' }, { type: 'box' }, { type: 'carpet', count: 30 }],
   },
   {
-    moves: 32,
+    moves: 35,
     colors: 5,
     layout: ['........', '.oo..oo.', '........', '..0..1..', '........', '........', '.o.22.o.', '........'],
     goals: [{ type: 'bubble' }, { type: 'jar' }],
@@ -297,7 +297,7 @@ const LEVELS: Omit<LevelDef, 'id'>[] = [
   },
   {
     itemSpawns: 1,
-    moves: 40,
+    moves: 43,
     colors: 5,
     layout: ['*......*', '........', 'gggggggg', 'gggggggg', '........', '...bb...', '........', '........'],
     goals: [{ type: 'items' }, { type: 'grass' }],

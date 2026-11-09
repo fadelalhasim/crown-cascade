@@ -1962,6 +1962,17 @@ $('pause').onclick = () => {
     { label: t('متابعة'), cls: 'green', onClick: closeModal },
     { label: t('الإعدادات'), cls: 'purple', onClick: openSettings },
     {
+      // Starting over is leaving and coming back: the same honest cost, said on the button.
+      label: t('إعادة المستوى (تخسر روحاً)'),
+      cls: 'orange',
+      onClick: () => {
+        const id = game?.def.id ?? save.level;
+        if (game && !game.ended) abandonLevel();
+        onModalClose = () => (show('home'), preLevel(id));
+        closeModal();
+      },
+    },
+    {
       label: t('الخروج (تخسر روحاً)'),
       cls: 'red',
       onClick: () => {

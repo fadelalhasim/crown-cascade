@@ -284,6 +284,10 @@ const en: Record<string, string> = {
   'نصيحة: طابق نفس لون الجرّة جنبها، أو اضربها بقطعة خاصة': 'Tip: match the jar\'s colour next to it, or hit it with a special piece',
   '🏰 باقي ⭐ {n} للترميم الجاي': '🏰 ⭐ {n} more for the next repair',
   '🏰 عندك نجوم كفاية لترميم جديد بالقلعة!': '🏰 You have enough stars for a new castle repair!',
+  'إعادة المستوى (تخسر روحاً)': 'Restart level (lose a life)',
+  'حلو!': 'Nice!',
+  'رائع!': 'Great!',
+  'مذهل!': 'Amazing!',
 };
 
 export default en;

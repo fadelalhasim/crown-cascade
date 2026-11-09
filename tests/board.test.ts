@@ -141,3 +141,17 @@ describe('clearing and gravity', () => {
     expect(b.findHint()).not.toBeNull();
   });
 });
+
+describe('every level starts fair', () => {
+  it('no ready matches, a move to make, no goal already met, for many seeds', async () => {
+    const { HANDMADE_LEVELS, getLevel } = await import('../src/levels');
+    for (let id = 1; id <= HANDMADE_LEVELS + 30; id++) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const b = new Board(getLevel(id), new Rng(seed * 101 + id));
+        expect(b.findGroups().length, `level ${id} seed ${seed}: ready match`).toBe(0);
+        expect(b.findMove(), `level ${id} seed ${seed}: no move`).not.toBeNull();
+        expect(b.goalsDone(), `level ${id}: already done`).toBe(false);
+      }
+    }
+  });
+});

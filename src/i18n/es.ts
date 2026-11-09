@@ -284,6 +284,10 @@ const es: Record<string, string> = {
   'نصيحة: طابق نفس لون الجرّة جنبها، أو اضربها بقطعة خاصة': 'Consejo: combina el color de la jarra a su lado o golpéala con una pieza especial',
   '🏰 باقي ⭐ {n} للترميم الجاي': '🏰 Faltan ⭐ {n} para la próxima reparación',
   '🏰 عندك نجوم كفاية لترميم جديد بالقلعة!': '🏰 ¡Tienes estrellas para una nueva reparación!',
+  'إعادة المستوى (تخسر روحاً)': 'Reiniciar nivel (pierdes una vida)',
+  'حلو!': '¡Bien!',
+  'رائع!': '¡Genial!',
+  'مذهل!': '¡Increíble!',
 };
 
 export default es;

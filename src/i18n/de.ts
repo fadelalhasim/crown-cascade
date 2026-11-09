@@ -284,6 +284,10 @@ const de: Record<string, string> = {
   'نصيحة: طابق نفس لون الجرّة جنبها، أو اضربها بقطعة خاصة': 'Tipp: Kombiniere die Farbe des Krugs daneben oder triff ihn mit einem Spezialteil',
   '🏰 باقي ⭐ {n} للترميم الجاي': '🏰 Noch ⭐ {n} bis zur nächsten Reparatur',
   '🏰 عندك نجوم كفاية لترميم جديد بالقلعة!': '🏰 Du hast genug Sterne für eine neue Reparatur!',
+  'إعادة المستوى (تخسر روحاً)': 'Level neu starten (ein Leben weg)',
+  'حلو!': 'Schön!',
+  'رائع!': 'Klasse!',
+  'مذهل!': 'Wahnsinn!',
 };
 
 export default de;

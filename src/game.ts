@@ -60,6 +60,12 @@ export function starsFor(movesLeft: number, totalMoves: number): number {
  * (src/turn.ts) into events; the renderer then plays them back. Input is
  * locked only while that playback runs.
  */
+/** A queued move is dropped if the board takes longer than this to settle (seconds). */
+const QUEUE_KEEP = 2.5;
+
+/** Praise by cascade index (0 is the player's own match). */
+const PRAISE: Record<number, string> = { 2: 'حلو!', 3: 'رائع!', 5: 'مذهل!' };
+
 export class Game {
   readonly board: Board;
   moves: number;
@@ -88,6 +94,12 @@ export class Game {
   lockAll = false;
   private selected: Pos | null = null;
   private idle = 0;
+  /**
+   * One move made while the board was still settling. It is remembered with the tiles the
+   * player saw under the finger, and played the moment the board is free, but only if those
+   * same tiles are still there (so a move never lands on pieces that changed meanwhile).
+   */
+  private queued: { from: Pos; to: Pos; ids: [number | null, number | null]; at: number } | null = null;
 
   constructor(
     readonly def: LevelDef,
@@ -104,7 +116,24 @@ export class Game {
     view.setBoard(this.board);
   }
 
+  /** Seconds this level has run (for how long a queued move stays wanted). */
+  private clock = 0;
+
+  /** Plays the move queued during the last turn, if it still means what the player saw. */
+  private flushQueued(): void {
+    const q = this.queued;
+    this.queued = null;
+    if (!q || this.busy || this.ended || this.disposed || this.mode || this.locked) return;
+    if (this.clock - q.at > QUEUE_KEEP) return;
+    const now = (p: Pos) => this.board.tileAt(p)?.id ?? null;
+    const same = q.ids[0] === null && q.ids[1] === null ? true : now(q.from) === q.ids[0] && now(q.to) === q.ids[1];
+    if (!same || !this.board.canSwap(q.from, q.to)) return;
+    this.select(null);
+    this.trySwap(q.from, q.to);
+  }
+
   update(dt: number): void {
+    this.clock += dt;
     if (this.busy || this.ended) {
       this.idle = 0;
       return;
@@ -183,6 +212,13 @@ export class Game {
   }
 
   onSwipe(from: Pos, to: Pos): void {
+    if (this.busy && !this.ended && !this.mode && !this.inBonus && !this.locked && this.board.inside(to[0], to[1])) {
+      // The board is still moving: keep this move for the moment it settles.
+      const shown = (p: Pos) => this.view.shownId?.(p) ?? null;
+      this.queued = { from, to, ids: [shown(from), shown(to)], at: this.clock };
+      this.sfx.touch();
+      return;
+    }
     if (this.busy || this.ended || this.mode) return;
     this.poke();
     if (this.locked && !this.lockedSwap(from, to)) return this.refuse();
@@ -279,6 +315,9 @@ export class Game {
           settings.vibrate(25);
           this.ui.cheer?.(this);
         }
+        // A chain gets a word: once at the third, fourth and sixth link, so it never spams.
+        const word = PRAISE[e.cascade];
+        if (word) this.view.bigText(t(word), '#ffffff', '#6a3fc0', 0.85, 0.45);
       },
       collect: (e) => {
         if (this.disposed) return;
@@ -315,6 +354,7 @@ export class Game {
       if (!this.disposed) this.ui.hud(this);
     }
     if (turn && !this.disposed) this.ui.turnEnd?.(this);
+    this.flushQueued();
   }
 
   private gainOf(events: MoveEvent[]): number {
