@@ -267,6 +267,23 @@ const de: Record<string, string> = {
   'لسا ما عندك أصدقاء': 'Noch keine Freunde',
   'الفقاعة حابسة القطعة: طابق جنبها لتفقعها': 'Die Blase hält das Teil fest: kombiniere daneben, um sie platzen zu lassen',
   'الجرّة بتنكسر بس لما تطابق جنبها نفس لونها': 'Der Krug zerbricht nur, wenn du daneben seine Farbe kombinierst',
+  'العوائق': 'Hindernisse',
+  'المس القلعة': 'Tippe auf die Burg',
+  'جديد!': 'Neu!',
+  'جرّب: طابق نفس لون الجرّة جنبها': 'Probier’s: kombiniere die Farbe des Krugs direkt daneben',
+  'جرّب: طابق هون جنب الفقاعة': 'Probier’s: kombiniere hier, neben der Blase',
+  'خلّصت {n}% من الأهداف': 'Du hast {n} % der Ziele geschafft',
+  'رمّم القلعة': 'Burg reparieren',
+  'شرح العوائق': 'Hindernis-Guide',
+  'نصيحة: أي مطابقة جنب الفقاعة بتفقعها، حتى لو بلون تاني': 'Tipp: Jede Kombination neben einer Blase lässt sie platzen, auch in anderer Farbe',
+  'نصيحة: ابدأ المطابقات من فوق السجّاد لتفرشه أبعد': 'Tipp: Kombiniere auf dem Teppich, um ihn weiter auszurollen',
+  'نصيحة: الصاروخ والقنبلة بيكسروا الصناديق من بعيد': 'Tipp: Raketen und Bomben zerbrechen Kisten aus der Ferne',
+  'نصيحة: القطع الخاصة بتجزّ العشب بأماكن صعبة': 'Tipp: Spezialteile mähen schwer erreichbares Gras',
+  'نصيحة: امسح القطع تحت البيضة لتنزل أسرع': 'Tipp: Räume die Teile unter dem Ei weg, damit es schneller fällt',
+  'نصيحة: طابق 4 أو 5 بخط لتعمل قطعة خاصة بتجمع أسرع': 'Tipp: Kombiniere 4 oder 5 in einer Linie für ein Spezialteil',
+  'نصيحة: طابق نفس لون الجرّة جنبها، أو اضربها بقطعة خاصة': 'Tipp: Kombiniere die Farbe des Krugs daneben oder triff ihn mit einem Spezialteil',
+  '🏰 باقي ⭐ {n} للترميم الجاي': '🏰 Noch ⭐ {n} bis zur nächsten Reparatur',
+  '🏰 عندك نجوم كفاية لترميم جديد بالقلعة!': '🏰 Du hast genug Sterne für eine neue Reparatur!',
 };
 
 export default de;

@@ -142,7 +142,41 @@ export const COMBO_SCRIPT: Script = {
 export const COMBO_FROM_LEVEL = 9;
 
 /** One-line intros for each obstacle (by layout char), the first time a level has it. */
-export const OBSTACLES: { ch: string; chars?: string; caption: string; at: (b: Board, r: number, c: number) => boolean }[] = [
+/**
+ * A swap of two plain tiles whose match touches a cell that [hits] accepts for that match's
+ * colour (scan order), so a lesson can ask the player to try the rule on the real board.
+ */
+function matchBeside(b: Board, hits: (r: number, c: number, color: number) => boolean): [Pos, Pos] | null {
+  for (let r = 0; r < b.rows; r++) {
+    for (let c = 0; c < b.cols; c++) {
+      for (const [dr, dc] of RIGHT_DOWN) {
+        const a: Pos = [r, c];
+        const to: Pos = [r + dr, c + dc];
+        if (!b.inside(to[0], to[1]) || !b.canSwap(a, to)) continue;
+        const ta = b.tileAt(a);
+        const tb = b.tileAt(to);
+        if (!ta || !tb || ta.special !== 'none' || tb.special !== 'none' || ta.item || tb.item) continue;
+        b.swap(a, to);
+        const ok = b.findGroups([a, to]).some((g) => g.cells.some(([gr, gc]) => NEIGHBORS.some(([nr, nc]) => b.inside(gr + nr, gc + nc) && hits(gr + nr, gc + nc, g.color))));
+        b.swap(a, to);
+        if (ok) return [a, to];
+      }
+    }
+  }
+  return null;
+}
+
+export const bubbleMove = (b: Board) => matchBeside(b, (r, c) => b.cells[r][c].bubble && b.cells[r][c].ice > 0);
+export const jarMove = (b: Board) => matchBeside(b, (r, c, color) => b.cells[r][c].jar >= 0 && b.cells[r][c].jar === color);
+
+export const OBSTACLES: {
+  ch: string;
+  chars?: string;
+  caption: string;
+  at: (b: Board, r: number, c: number) => boolean;
+  /** An interactive second step: the player tries the rule with this move. */
+  practice?: { move: (b: Board) => [Pos, Pos] | null; caption: string };
+}[] = [
   { ch: 'b', caption: 'الصناديق بتنكسر لما تطابق جنبها', at: (b, r, c) => b.cells[r][c].box === 1 && !b.cells[r][c].chest },
   { ch: 'B', caption: 'الصندوق المقوّى بدّه ضربتين', at: (b, r, c) => b.cells[r][c].box === 2 && !b.cells[r][c].chest },
   { ch: 'g', caption: 'طابق فوق العشب لتجزّه', at: (b, r, c) => b.cells[r][c].grass },
@@ -151,22 +185,43 @@ export const OBSTACLES: { ch: string; chars?: string; caption: string; at: (b: B
   { ch: '*', caption: 'نزّل البيضة الذهبية لآخر اللوحة لتجمعها', at: (b, r, c) => !!b.cells[r][c].tile?.item },
   { ch: 'c', caption: 'طابق فوق السجّاد لتفرشه أبعد', at: (b, r, c) => b.cells[r][c].carpet },
   { ch: 't', caption: 'صندوق الكنز بدّه 3 ضربات، وفيه عملات!', at: (b, r, c) => b.cells[r][c].chest },
-  { ch: 'o', caption: 'الفقاعة حابسة القطعة: طابق جنبها لتفقعها', at: (b, r, c) => b.cells[r][c].bubble },
-  { ch: '0', chars: '012345', caption: 'الجرّة بتنكسر بس لما تطابق جنبها نفس لونها', at: (b, r, c) => b.cells[r][c].jar >= 0 },
+  {
+    ch: 'o',
+    caption: 'الفقاعة حابسة القطعة: طابق جنبها لتفقعها',
+    at: (b, r, c) => b.cells[r][c].bubble,
+    practice: { move: bubbleMove, caption: 'جرّب: طابق هون جنب الفقاعة' },
+  },
+  {
+    ch: '0',
+    chars: '012345',
+    caption: 'الجرّة بتنكسر بس لما تطابق جنبها نفس لونها',
+    at: (b, r, c) => b.cells[r][c].jar >= 0,
+    practice: { move: jarMove, caption: 'جرّب: طابق نفس لون الجرّة جنبها' },
+  },
 ];
 
 /** Whether a level's layout contains this obstacle (any of its layout characters). */
 const has = (chars: string, o: (typeof OBSTACLES)[number]) => [...(o.chars ?? o.ch)].some((ch) => chars.includes(ch));
 
+/** Obstacles in this level the player hasn't been introduced to yet (for the level-start note). */
+export function newObstacles(def: LevelDef, seen: readonly string[]): (typeof OBSTACLES)[number][] {
+  const chars = def.layout.join('');
+  return OBSTACLES.filter((o) => has(chars, o) && !seen.includes(`obs:${o.ch}`));
+}
+
 export function obstacleScript(o: (typeof OBSTACLES)[number]): Script {
+  const practice = o.practice;
   return {
     id: `obs:${o.ch}`,
+    // With a practice step, the seed search looks for a board that offers the move.
+    needs: practice ? (b) => practice.move(b) !== null : undefined,
     steps: [
       (b) => {
         const cells: Pos[] = [];
         for (let r = 0; r < b.rows; r++) for (let c = 0; c < b.cols; c++) if (o.at(b, r, c)) cells.push([r, c]);
         return cells.length ? { kind: 'look', cells, caption: o.caption } : null;
       },
+      ...(practice ? [(b: Board) => swapStep(practice.move(b), practice.caption)] : []),
     ],
   };
 }

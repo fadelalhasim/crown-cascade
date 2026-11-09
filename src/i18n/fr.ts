@@ -267,6 +267,23 @@ const fr: Record<string, string> = {
   'لسا ما عندك أصدقاء': 'Pas encore d’amis',
   'الفقاعة حابسة القطعة: طابق جنبها لتفقعها': 'La bulle retient la pièce : fais une combinaison à côté pour l’éclater',
   'الجرّة بتنكسر بس لما تطابق جنبها نفس لونها': 'La jarre ne se casse que si tu combines sa couleur juste à côté',
+  'العوائق': 'Obstacles',
+  'المس القلعة': 'Touche le château',
+  'جديد!': 'Nouveau !',
+  'جرّب: طابق نفس لون الجرّة جنبها': 'Essaie : combine la couleur de la jarre juste à côté',
+  'جرّب: طابق هون جنب الفقاعة': 'Essaie : combine ici, à côté de la bulle',
+  'خلّصت {n}% من الأهداف': 'Tu as rempli {n} % des objectifs',
+  'رمّم القلعة': 'Restaurer le château',
+  'شرح العوائق': 'Guide des obstacles',
+  'نصيحة: أي مطابقة جنب الفقاعة بتفقعها، حتى لو بلون تاني': 'Astuce : toute combinaison à côté d’une bulle l’éclate, même d’une autre couleur',
+  'نصيحة: ابدأ المطابقات من فوق السجّاد لتفرشه أبعد': 'Astuce : commence tes combinaisons sur le tapis pour l’étendre',
+  'نصيحة: الصاروخ والقنبلة بيكسروا الصناديق من بعيد': 'Astuce : fusées et bombes cassent les caisses de loin',
+  'نصيحة: القطع الخاصة بتجزّ العشب بأماكن صعبة': 'Astuce : les pièces spéciales tondent l’herbe difficile d’accès',
+  'نصيحة: امسح القطع تحت البيضة لتنزل أسرع': 'Astuce : vide les pièces sous l’œuf pour qu’il descende plus vite',
+  'نصيحة: طابق 4 أو 5 بخط لتعمل قطعة خاصة بتجمع أسرع': 'Astuce : aligne 4 ou 5 pièces pour créer une pièce spéciale',
+  'نصيحة: طابق نفس لون الجرّة جنبها، أو اضربها بقطعة خاصة': 'Astuce : combine la couleur de la jarre à côté, ou frappe-la avec une pièce spéciale',
+  '🏰 باقي ⭐ {n} للترميم الجاي': '🏰 Encore ⭐ {n} pour la prochaine réparation',
+  '🏰 عندك نجوم كفاية لترميم جديد بالقلعة!': '🏰 Tu as assez d’étoiles pour une nouvelle réparation !',
 };
 
 export default fr;

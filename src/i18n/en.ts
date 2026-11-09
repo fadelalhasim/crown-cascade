@@ -267,6 +267,23 @@ const en: Record<string, string> = {
   'لسا ما عندك أصدقاء': 'No friends yet',
   'الفقاعة حابسة القطعة: طابق جنبها لتفقعها': 'A bubble traps the piece: match next to it to pop it',
   'الجرّة بتنكسر بس لما تطابق جنبها نفس لونها': 'A jar only breaks when you match its own colour beside it',
+  'العوائق': 'Obstacles',
+  'المس القلعة': 'Touch the castle',
+  'جديد!': 'New!',
+  'جرّب: طابق نفس لون الجرّة جنبها': 'Try it: match the jar\'s colour next to it',
+  'جرّب: طابق هون جنب الفقاعة': 'Try it: match here, next to the bubble',
+  'خلّصت {n}% من الأهداف': 'You finished {n}% of the goals',
+  'رمّم القلعة': 'Restore the castle',
+  'شرح العوائق': 'Obstacle guide',
+  'نصيحة: أي مطابقة جنب الفقاعة بتفقعها، حتى لو بلون تاني': 'Tip: any match next to a bubble pops it, even another colour',
+  'نصيحة: ابدأ المطابقات من فوق السجّاد لتفرشه أبعد': 'Tip: start matches on the carpet to spread it further',
+  'نصيحة: الصاروخ والقنبلة بيكسروا الصناديق من بعيد': 'Tip: rockets and bombs break crates from afar',
+  'نصيحة: القطع الخاصة بتجزّ العشب بأماكن صعبة': 'Tip: special pieces mow grass in hard-to-reach spots',
+  'نصيحة: امسح القطع تحت البيضة لتنزل أسرع': 'Tip: clear the pieces under the egg so it drops faster',
+  'نصيحة: طابق 4 أو 5 بخط لتعمل قطعة خاصة بتجمع أسرع': 'Tip: match 4 or 5 in a line to make a special piece that collects faster',
+  'نصيحة: طابق نفس لون الجرّة جنبها، أو اضربها بقطعة خاصة': 'Tip: match the jar\'s colour next to it, or hit it with a special piece',
+  '🏰 باقي ⭐ {n} للترميم الجاي': '🏰 ⭐ {n} more for the next repair',
+  '🏰 عندك نجوم كفاية لترميم جديد بالقلعة!': '🏰 You have enough stars for a new castle repair!',
 };
 
 export default en;

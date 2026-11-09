@@ -4,14 +4,14 @@ import { Sfx } from './audio';
 import { AREAS, areaDone, areaSvg, currentArea } from './castle';
 import { attachTilt } from './tilt';
 import { CLAN_COLORS, CLAN_EMBLEMS, CLAN_MAX, NAME_MAX, foundClan, getClan, getProfile, leaveClan, setName } from './social';
-import { LANGS, applyDocument, getLang, initLang, setLang, t, type Lang } from './i18n';
+import { LANGS, applyDocument, getLang, initLang, isRtl, setLang, t, type Lang } from './i18n';
 /** t() under a second name, for code where `t` is a task. */
 const tr = t;
 import { ECONOMY, IN_LEVEL, PRE_LEVEL, coinsForStars, offerPrice, type BoosterKind } from './economy';
 import { Game, type GameUI, type TargetBooster } from './game';
 import { getLevel } from './levels';
 import { fillLives, formatCountdown, grantUnlimited, lives, loseLife, nextLifeIn, unlimitedLeft } from './lives';
-import { Renderer, drawBox, drawBubble, drawCarpet, drawGrass, drawJar, drawTile } from './render';
+import { Renderer, drawBox, drawBubble, drawCarpet, drawChest, drawGrass, drawIce, drawJar, drawTile } from './render';
 import { load, starsAvailable, store, type SaveData } from './save';
 import { settings } from './feel/settings';
 import { applyPreset } from './feel/tuning';
@@ -30,7 +30,7 @@ import { platform } from './platform';
 import { DAY, now as timeNow, shiftClock, trustedNow } from './time';
 import { claimDaily, dailyReady, dailyUnlocked, nextTask, refillCost, rewardAreas, streakGifts, streakLose, streakUnlocked, streakWin, touchPlayDay } from './meta';
 import { META, type Reward } from './economy';
-import { COMBO_FROM_LEVEL, COMBO_SCRIPT, boosterLessons, findCombo, scriptsFor, tutorialSeed, type Script } from './tutorial';
+import { COMBO_FROM_LEVEL, COMBO_SCRIPT, OBSTACLES, boosterLessons, newObstacles, findCombo, scriptsFor, tutorialSeed, type Script } from './tutorial';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -528,6 +528,8 @@ function renderHome(fresh?: string): void {
   ($('area-prev') as HTMLButtonElement).disabled = viewArea === 0;
   ($('area-next') as HTMLButtonElement).disabled = viewArea >= cur;
   $('play-btn').textContent = t('المستوى {n}', { n: save.level });
+  // Only once something is built (an empty room has nothing to touch).
+  $('castle-tip').classList.toggle('hidden', castleTouched() || !area.tasks.some((x) => done.has(x.id)));
   const tasks = AREAS[cur].tasks;
   $('tasks-progress').textContent = `${tasks.filter((t) => done.has(t.id)).length}/${tasks.length}`;
   const shown = area.tasks;
@@ -542,6 +544,16 @@ function taskAffordable(): boolean {
   const t = nextTask(save);
   return !!t && starsAvailable(save) >= t.cost;
 }
+
+/** Set once the player has touched the castle; until then a small tip under it says it can be touched. */
+const CASTLE_TIP_KEY = 'crown-cascade-castle-touched';
+const castleTouched = () => {
+  try {
+    return localStorage.getItem(CASTLE_TIP_KEY) === '1';
+  } catch {
+    return true;
+  }
+};
 
 const roomTilt = attachTilt($('castle'), {
   visible: () => !$('home').classList.contains('hidden'),
@@ -564,6 +576,13 @@ const roomTilt = attachTilt($('castle'), {
     // The topmost part under the finger (parts are drawn back to front).
     const part = (e.target as Element).closest?.('.part');
     if (!part) return;
+    // The first touch teaches it: the tip under the castle goes for good.
+    try {
+      localStorage.setItem(CASTLE_TIP_KEY, '1');
+    } catch {
+      /* private mode */
+    }
+    $('castle-tip').classList.add('hidden');
     if (part.classList.contains('ghost')) {
       sfx.click();
       openTasks();
@@ -736,6 +755,59 @@ function goalIcon(kind: GoalKind, color: number, size: number): HTMLCanvasElemen
   return c;
 }
 
+/** An obstacle as a small picture (level-start note, help list), drawn with the board's own art. */
+function obstacleIcon(ch: string, size: number): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  c.width = c.height = Math.round(size * dpr);
+  c.style.width = c.style.height = `${size}px`;
+  const ctx = c.getContext('2d')!;
+  ctx.scale(dpr, dpr);
+  const tile = (color: number) => drawTile(ctx, color, 'none', size / 2, size / 2, size * 0.95, 0, false, settings.colorblind);
+  switch (ch) {
+    case 'b':
+    case 'B':
+      drawBox(ctx, 0, 0, size, ch === 'B' ? 2 : 1);
+      break;
+    case 'g':
+      drawGrass(ctx, 0, 0, size);
+      tile(2);
+      break;
+    case 'i':
+    case 'I':
+      tile(1);
+      drawIce(ctx, 0, 0, size, ch === 'I' ? 2 : 1);
+      break;
+    case 'c':
+      drawCarpet(ctx, 0, 0, size);
+      tile(3);
+      break;
+    case 't':
+      drawChest(ctx, 0, 0, size, 3);
+      break;
+    case 'o':
+      tile(4);
+      drawBubble(ctx, 0, 0, size);
+      break;
+    case '0':
+      drawJar(ctx, 0, 0, size, 0);
+      break;
+    default:
+      drawTile(ctx, 0, 'none', size / 2, size / 2, size * 1.05, 0, true);
+  }
+  return c;
+}
+
+/** Every obstacle and its rule, with its picture: the help page behind Settings. */
+function openObstacleHelp(): void {
+  const panel = openModal(
+    `<h2>${t('العوائق')}</h2><ul class="help-list">${OBSTACLES.map((o, i) => `<li data-i="${i}"><span class="help-ico"></span><span>${t(o.caption)}</span></li>`).join('')}</ul>`,
+    [{ label: t('رجوع'), cls: 'gray', onClick: openSettings }],
+    { outside: true },
+  );
+  panel.querySelectorAll<HTMLElement>('.help-list li').forEach((li) => li.querySelector('.help-ico')!.append(obstacleIcon(OBSTACLES[Number(li.dataset.i)].ch, 44)));
+}
+
 function goalItem(kind: GoalKind, color: number, count: number, size: number): { item: HTMLElement; count: HTMLElement } {
   const item = document.createElement('div');
   item.className = 'goal';
@@ -777,6 +849,7 @@ function openSettings(): void {
       toggle('🎨', 'رموز الألوان (لعمى الألوان)', settings.colorblind, 'colorblind') +
       toggle('🐢', 'تقليل الحركة', settings.reduceMotion, 'motion') +
       choice('🎓', 'الدروس التعليمية', save.tutorials.length ? 'أعِد عرضها' : 'جاهزة', 'tutorials') +
+      choice('🧩', 'شرح العوائق', 'عرض', 'help') +
       head('الأداء') +
       choice('✨', 'جودة المؤثرات', t(QUALITY_LABEL[settings.quality]) + (settings.quality === 'auto' ? ` (${t(QUALITY_LABEL[settings.tier])})` : ''), 'quality') +
       choice('⏱️', 'معدّل الإطارات', FPS_LABEL(settings.fps), 'fps') +
@@ -823,6 +896,8 @@ function openSettings(): void {
         }
         case 'lang':
           return openLanguages();
+        case 'help':
+          return openObstacleHelp();
         case 'export':
           return openExport();
         case 'credits':
@@ -1069,9 +1144,12 @@ function preLevel(id: number): void {
   }
   const def = getLevel(id);
   const picked = new Set<BoosterKind>();
+  // A level that brings a new obstacle says so before it starts (the board lesson follows).
+  const fresh = newObstacles(def, save.tutorials);
   const panel = openModal(
     `<h2>${t('المستوى {n}', { n: def.id })}</h2><p class="sub">${t('اجمع الأهداف قبل نفاد الحركات')}</p><div class="goal-preview"></div>` +
       `<p class="sub">${t('{n} حركة', { n: def.moves })}</p>` +
+      fresh.map((o, i) => `<div class="new-obstacle" data-i="${i}"><span class="ob-ico"></span><span><b>${t('جديد!')}</b> ${t(o.caption)}</span></div>`).join('') +
       (streakUnlocked(save) ? `<p class="sub small streak-row">${streakMeter()} ${save.streak ? `${t('هدية السلسلة:')} ${streakGifts(save).map((b) => BOOSTER_ICON[b]).join(' ')}` : t('اربح ورا بعض لتاخد معززات مجانية')}</p>` : '') +
       `<p class="sub small">${t('معززات قبل البدء')}</p><div class="pre-boosters"></div><p class="sub small pre-note"></p>`,
     [
@@ -1081,6 +1159,7 @@ function preLevel(id: number): void {
   );
   const preview = panel.querySelector('.goal-preview')!;
   for (const g of def.goals) preview.append(goalItem(g.type, g.type === 'color' ? g.color : -1, goalTotal(def, g), 48).item);
+  panel.querySelectorAll<HTMLElement>('.new-obstacle').forEach((el) => el.querySelector('.ob-ico')!.append(obstacleIcon(fresh[Number(el.dataset.i)].ch, 44)));
   const slots = panel.querySelector('.pre-boosters')!;
   for (const b of PRE_LEVEL) {
     const btn = boosterButton(b);
@@ -1130,7 +1209,7 @@ function startLevel(def: LevelDef, boosters: BoosterKind[], seen: readonly strin
   const wrap = $('goals');
   wrap.innerHTML = '';
   goalEls = game.board.goals.map((g) => {
-    const el = goalItem(g.type, g.color, g.remaining, 34);
+    const el = goalItem(g.type, g.color, g.remaining, 40);
     wrap.append(el.item);
     return el;
   });
@@ -1277,14 +1356,17 @@ function flyGoals(g: Game, e: Parameters<NonNullable<GameUI['goalFx']>>[1], befo
       return [r.left + r.width / 2, r.top + r.height / 2];
     };
     const flying = Math.min(n, G.maxFlying, cells.length);
-    goalsInFlight[i] = (goalsInFlight[i] ?? 0) + flying;
+    // The counter only drops as icons land: each flying icon carries its share of the count
+    // (a big blast sends a few icons, not dozens, but the number still waits for them).
+    const share = (k: number) => (flying ? Math.floor(n / flying) + (k < n % flying ? 1 : 0) : 0);
+    goalsInFlight[i] = (goalsInFlight[i] ?? 0) + (flying ? n : 0);
     const sprite = renderer.goalSprite(goal.type, goal.color);
     for (let k = 0; k < flying; k++) {
       const cell = cells[k];
       const from = renderer.cellToScreen(cell.r, cell.c);
       // Items leave as they break (the logic's stagger), then one after another.
       overlay.fly(sprite, from, live, renderer.cell * 0.9, rect.height * 1.1, cell.delay + 0.15 + k * G.flyStagger, () => {
-        goalsInFlight[i] = Math.max(0, (goalsInFlight[i] ?? 0) - 1);
+        goalsInFlight[i] = Math.max(0, (goalsInFlight[i] ?? 0) - share(k));
         sfx.goalTick();
         springBounce(slot, 4.5);
         overlay.burst(to[0], to[1], ['#ffffff', '#ffe27a'], 5, 120, 0.35, 100);
@@ -1389,18 +1471,35 @@ const ui: GameUI = {
     const { id, best, unlocked, coins } = commitWin(g, stars);
     const starRow = [1, 2, 3].map((i) => `<i class="${i <= stars ? 'on' : ''}" style="--i: ${i - 1}">★</i>`).join('');
     const gained = Math.max(0, stars - best);
+    // Where the stars go: the castle. Say how close the next repair is.
+    const task = nextTask(save);
+    const have = starsAvailable(save);
+    const canBuild = !!task && have >= task.cost;
+    const castleLine = task
+      ? `<p class="sub small castle-line">${canBuild ? t('🏰 عندك نجوم كفاية لترميم جديد بالقلعة!') : t('🏰 باقي ⭐ {n} للترميم الجاي', { n: task.cost - have })}</p>`
+      : '';
     const panel = openModal(
       `<div class="mascot-big">${mascot('cheer')}</div><h2>${t('أحسنت!')}</h2><div class="win-stars">${starRow}</div><p class="sub">${t('النقاط:')} <b class="win-score">0</b></p>` +
         `<div class="rewards">${gained ? `<span>⭐ ${gained}+</span>` : ''}<span class="coin-reward">🪙 ${coins}+</span></div>` +
         `<div class="coin-total">🪙 <b>${save.coins - coins}</b></div>` +
+        castleLine +
         `<p class="sub small">${t('النجوم حسب الحركات المتبقية عند إنهاء الأهداف')}</p>`,
       [
         {
-          label: t('متابعة'),
+          // The next level is one tap away; home stays one tap away too.
+          // "Forward" points along the reading direction.
+          label: `${t('المستوى {n}', { n: save.level })} ${isRtl() ? '◀' : '▶'}`,
           cls: 'green big',
           onClick: () => {
-            // Back home, where the next level waits on the big button.
-            onModalClose = () => show('home');
+            onModalClose = () => (show('home'), preLevel(save.level));
+            closeModal();
+          },
+        },
+        {
+          label: canBuild ? `🏰 ${t('رمّم القلعة')}` : t('الرئيسية'),
+          cls: canBuild ? 'orange' : 'gray',
+          onClick: () => {
+            onModalClose = () => (show('home'), canBuild && openTasks());
             closeModal();
           },
         },
@@ -1527,14 +1626,33 @@ function continueLevel(g: Game, n: number): void {
 }
 
 /** Declined: the calm Phase B lose sequence (it costs a life). */
+/** One tip per goal type after a loss: what usually helps with that goal. */
+const LOSE_TIPS: Record<GoalKind, string> = {
+  color: 'نصيحة: طابق 4 أو 5 بخط لتعمل قطعة خاصة بتجمع أسرع',
+  box: 'نصيحة: الصاروخ والقنبلة بيكسروا الصناديق من بعيد',
+  jar: 'نصيحة: طابق نفس لون الجرّة جنبها، أو اضربها بقطعة خاصة',
+  bubble: 'نصيحة: أي مطابقة جنب الفقاعة بتفقعها، حتى لو بلون تاني',
+  grass: 'نصيحة: القطع الخاصة بتجزّ العشب بأماكن صعبة',
+  carpet: 'نصيحة: ابدأ المطابقات من فوق السجّاد لتفرشه أبعد',
+  items: 'نصيحة: امسح القطع تحت البيضة لتنزل أسرع',
+};
+
 function loseLevel(g: Game): void {
   $('modal').classList.remove('offer');
   clearAlmost();
   if (game !== g) return;
   sfx.lose();
   abandonLevel();
+  // How far the player got, and one tip for the goal that was furthest from done.
+  const goals = g.board.goals;
+  const total = goals.reduce((a, x) => a + x.total, 0);
+  const done = total ? Math.round((100 * goals.reduce((a, x) => a + (x.total - Math.max(0, x.remaining)), 0)) / total) : 0;
+  const hardest = goals.reduce((a, x) => (x.remaining / x.total > a.remaining / a.total ? x : a));
   const panel = openModal(
-    `<div class="big-emoji calm">⏳</div><h2>${t('نفدت الحركات')}</h2><p class="sub">${t('بقي عليك:')}</p><div class="goal-preview"></div>` +
+    `<div class="big-emoji calm">⏳</div><h2>${t('نفدت الحركات')}</h2>` +
+      `<div class="lose-progress"><div class="area-progress"><i style="width: ${done}%"></i></div><span>${t('خلّصت {n}% من الأهداف', { n: done })}</span></div>` +
+      `<p class="sub">${t('بقي عليك:')}</p><div class="goal-preview"></div>` +
+      `<p class="sub small tip">💡 ${t(LOSE_TIPS[hardest.type])}</p>` +
       `<p class="sub small">${t('خسرت روحاً — حاول مرة ثانية!')}</p>`,
     [
       { label: t('حاول مجدداً'), cls: 'green', onClick: () => ((onModalClose = () => (show('home'), preLevel(g.def.id))), closeModal()) },

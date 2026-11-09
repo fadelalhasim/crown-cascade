@@ -199,3 +199,32 @@ describe('save v3: tutorials', () => {
     expect(decode(JSON.stringify({ ...defaults(), tutorials: [1, 'combo', null] })).tutorials).toEqual(['combo']);
   });
 });
+
+describe('bubble and jar lessons', () => {
+  it('first encounter: look at the obstacle, then try a real move on a board that offers it', async () => {
+    const { Board } = await import('../src/board');
+    const { Rng } = await import('../src/rng');
+    const { getLevel } = await import('../src/levels');
+    const { scriptsFor, tutorialSeed, bubbleMove, jarMove, newObstacles } = await import('../src/tutorial');
+    for (const [id, ch, move] of [
+      [13, 'o', bubbleMove],
+      [16, '0', jarMove],
+    ] as const) {
+      const def = getLevel(id);
+      expect(newObstacles(def, []).map((o) => o.ch)).toContain(ch);
+      expect(newObstacles(def, [`obs:${ch}`]).map((o) => o.ch)).not.toContain(ch);
+      const scripts = scriptsFor(def, []).filter((s) => s.id === `obs:${ch}`);
+      expect(scripts).toHaveLength(1);
+      expect(scripts[0].steps).toHaveLength(2);
+      const seed = tutorialSeed(def, scripts, []);
+      expect(seed, `level ${id}`).not.toBeNull();
+      const b = new Board(def, new Rng(seed!));
+      expect(scripts[0].steps[0](b)?.kind).toBe('look');
+      const step = scripts[0].steps[1](b);
+      expect(step?.kind).toBe('swap');
+      expect(move(b)).not.toBeNull();
+      // Seen once: never again (unless the player resets lessons in settings).
+      expect(scriptsFor(def, [`obs:${ch}`]).some((s) => s.id === `obs:${ch}`)).toBe(false);
+    }
+  });
+});

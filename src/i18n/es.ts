@@ -267,6 +267,23 @@ const es: Record<string, string> = {
   'لسا ما عندك أصدقاء': 'Aún no tienes amigos',
   'الفقاعة حابسة القطعة: طابق جنبها لتفقعها': 'La burbuja atrapa la pieza: combina a su lado para reventarla',
   'الجرّة بتنكسر بس لما تطابق جنبها نفس لونها': 'La jarra solo se rompe si combinas su mismo color a su lado',
+  'العوائق': 'Obstáculos',
+  'المس القلعة': 'Toca el castillo',
+  'جديد!': '¡Nuevo!',
+  'جرّب: طابق نفس لون الجرّة جنبها': 'Pruébalo: combina el color de la jarra a su lado',
+  'جرّب: طابق هون جنب الفقاعة': 'Pruébalo: combina aquí, junto a la burbuja',
+  'خلّصت {n}% من الأهداف': 'Completaste el {n}% de los objetivos',
+  'رمّم القلعة': 'Restaurar el castillo',
+  'شرح العوائق': 'Guía de obstáculos',
+  'نصيحة: أي مطابقة جنب الفقاعة بتفقعها، حتى لو بلون تاني': 'Consejo: cualquier combinación junto a una burbuja la revienta, aunque sea de otro color',
+  'نصيحة: ابدأ المطابقات من فوق السجّاد لتفرشه أبعد': 'Consejo: empieza las combinaciones sobre la alfombra para extenderla',
+  'نصيحة: الصاروخ والقنبلة بيكسروا الصناديق من بعيد': 'Consejo: cohetes y bombas rompen cajas desde lejos',
+  'نصيحة: القطع الخاصة بتجزّ العشب بأماكن صعبة': 'Consejo: las piezas especiales cortan la hierba difícil de alcanzar',
+  'نصيحة: امسح القطع تحت البيضة لتنزل أسرع': 'Consejo: quita las piezas bajo el huevo para que baje más rápido',
+  'نصيحة: طابق 4 أو 5 بخط لتعمل قطعة خاصة بتجمع أسرع': 'Consejo: junta 4 o 5 en línea para crear una pieza especial',
+  'نصيحة: طابق نفس لون الجرّة جنبها، أو اضربها بقطعة خاصة': 'Consejo: combina el color de la jarra a su lado o golpéala con una pieza especial',
+  '🏰 باقي ⭐ {n} للترميم الجاي': '🏰 Faltan ⭐ {n} para la próxima reparación',
+  '🏰 عندك نجوم كفاية لترميم جديد بالقلعة!': '🏰 ¡Tienes estrellas para una nueva reparación!',
 };
 
 export default es;

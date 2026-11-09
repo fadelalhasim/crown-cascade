@@ -12,3 +12,5 @@ Refresh them after visual changes.
 | ![Clans](05-clans-empty.png) | ![Create a clan](06-clan-create.png) |
 | ![Clan](07-clan.png) | ![Level start](08-level-start.png) |
 | ![Bubbles](09-bubbles.png) | ![Jars](10-jars.png) |
+| ![Lesson: try it](11-lesson-practice.png) | ![Obstacle guide](12-obstacle-guide.png) |
+| ![Out of moves](13-lose.png) | ![Win](14-win.png) |
